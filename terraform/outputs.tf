@@ -121,11 +121,21 @@ output "ansible_inventory" {
 }
 
 # Lignes de fichier hosts : les administrateurs désignent une machine par son
-# nom du domaine externe plutôt que par son adresse IPv6.
+# nom du domaine externe. Le nom mène à l'adresse de la machine dans le tunnel
+# d'administration quand elle en a un (vars.wireguard.network : la machine y
+# prend la première adresse), sinon à son adresse publique.
 output "hosts" {
-  description = "Lignes « adresse nom » à ajouter au fichier hosts des administrateurs."
+  description = "Lignes « adresse nom » à ajouter au fichier hosts des administrateurs (adresse du tunnel si la machine en a un)."
   value = [
-    for server in scaleway_instance_server.this : "${server.public_ips[0].address} ${server.name}.${var.domains.extranet} ${server.name}"
-    if length(server.public_ips) > 0
+    for role, server in scaleway_instance_server.this : format(
+      "%s %s.%s",
+      try(
+        replace(local.instances[role].vars.wireguard.network, "/::\\/[0-9]+$/", "::1"),
+        server.public_ips[0].address,
+      ),
+      server.name,
+      var.domains.extranet,
+    )
+    if length(server.public_ips) > 0 || can(local.instances[role].vars.wireguard.network)
   ]
 }
