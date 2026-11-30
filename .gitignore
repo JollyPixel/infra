@@ -1,0 +1,59 @@
+# Fichiers locaux au poste : jamais versionnés (norme .env : aucun secret en clair)
+.env
+.env.*
+!.env.example
+
+# OpenTofu / Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.example.tfvars
+# L'inventaire (configuration.tfvars.json) est confidentiel : local au poste,
+# jamais versionné. Seul son modèle configuration.tfvars.json.example l'est.
+# Le lock des providers est versionné.
+!.terraform.lock.hcl
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Ansible
+*.retry
+.vault_pass*
+ansible/.ansible/
+ansible/collections/ansible_collections/
+ansible/roles/external/
+
+# Clés et certificats
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+id_*
+!id_*.pub
+
+# KeePass
+*.kdbx
+*.kdbx.*
+*.keyx
+
+# Python / scripts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Éditeurs et système
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

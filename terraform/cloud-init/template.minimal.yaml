@@ -1,0 +1,63 @@
+#cloud-config
+# =============================================================================
+# cloud-init minimal : compte d'administration et accès SSH par clé, durci.
+# N'agit qu'au premier démarrage. Tout le reste (paquets, mises à jour,
+# services) relève d'Ansible.
+# =============================================================================
+
+system_info:
+  default_user:
+    name: ${admin_user}
+    gecos: ${admin_gecos}
+    groups: [adm]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: true
+
+users:
+  - default
+%{ if length(ssh_keys) > 0 ~}
+ssh_authorized_keys:
+%{ for key in ssh_keys ~}
+  - "${key}"
+%{ endfor ~}
+%{ endif ~}
+
+hostname: ${hostname}
+fqdn: ${fqdn}
+timezone: Europe/Paris
+ssh_pwauth: false
+disable_root: true
+
+write_files:
+  - path: /etc/sysctl.d/90-host.conf
+    content: |
+      net.ipv4.ip_forward = 0
+      net.ipv6.conf.all.forwarding = 0
+      net.ipv4.conf.all.accept_redirects = 0
+      net.ipv6.conf.all.accept_redirects = 0
+      net.ipv4.conf.all.send_redirects = 0
+  # sshd_config.d est inclus en tête de sshd_config : la première valeur lue
+  # l'emporte (10- avant 50-cloud-init).
+  - path: /etc/ssh/sshd_config.d/10-host.conf
+    permissions: "0600"
+    content: |
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      AuthenticationMethods publickey
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitEmptyPasswords no
+      AllowUsers ${admin_user}
+      AllowAgentForwarding no
+      AllowTcpForwarding no
+      X11Forwarding no
+      MaxAuthTries 3
+      LoginGraceTime 30
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+
+runcmd:
+  - sysctl --system
+  # Configuration contrôlée avant d'être appliquée : jamais de sshd cassé.
+  - [sh, -c, "sshd -t && (systemctl restart ssh 2>/dev/null || systemctl restart sshd)"]

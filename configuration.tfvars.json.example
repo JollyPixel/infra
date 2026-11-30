@@ -1,0 +1,74 @@
+{
+  "client": "<CLIENT>",
+  "environment": "<ENV>",
+  "application": "<APP>",
+  "project": {
+    "name": "<CLIENT>-<ENV>-<PROJET>",
+    "description": "<description du projet>",
+    "iam": {
+      "permission_sets": [
+        "InstancesFullAccess",
+        "SSHKeysFullAccess",
+        "IPAMFullAccess",
+        "BlockStorageFullAccess"
+      ]
+    }
+  },
+  "domains": {
+    "internet": "<domaine public>",
+    "intranet": "<domaine interne>",
+    "extranet": "<domaine externe>",
+    "technical": "<domaine technique>"
+  },
+  "dns": {
+    "project": "default"
+  },
+  "region": {
+    "code": "fr-par",
+    "zones": [
+      "fr-par-1"
+    ]
+  },
+  "tags": {},
+  "admin_user": {
+    "name": "<compte d'administration>",
+    "gecos": "<libellé du compte>"
+  },
+  "scaleway_iam_ssh_keys": [
+    {
+      "role": "ADM1",
+      "name": "<prenom.nom>",
+      "public_key": "<type> <clé publique en base64, sans commentaire>"
+    }
+  ],
+  "scaleway_public_ips": [
+    {
+      "role": "SRV1",
+      "type": "routed_ipv6",
+      "addresses": [
+        {
+          "role": "WEB",
+          "host": 16,
+          "comment": "<usage de l'adresse>",
+          "dns": {
+            "name": "<nom dans la zone du domaine public>"
+          }
+        }
+      ]
+    }
+  ],
+  "scaleway_instances": [
+    {
+      "role": "SRV1",
+      "name": "<nom de l'instance>",
+      "type": "DEV1-S",
+      "image": "ubuntu_resolute",
+      "public_ip_roles": [
+        "SRV1"
+      ],
+      "ssh_sources": [
+        "::/0"
+      ]
+    }
+  ]
+}
