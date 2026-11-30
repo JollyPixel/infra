@@ -193,7 +193,12 @@ variable "scaleway_public_ips" {
 }
 
 variable "scaleway_instances" {
-  description = "Instances. image : label de la marketplace Scaleway ; public_ip_roles : rôles de scaleway_public_ips ; ssh_sources : plages autorisées en entrée sur le port SSH."
+  description = <<-EOT
+    Instances. image : label de la marketplace Scaleway ; public_ip_roles : rôles de scaleway_public_ips.
+    ssh_sources : plages autorisées en entrée sur le port SSH.
+    inbound_rules : autres ports ouverts en entrée. protocol : TCP ou UDP ; port : un port ; sources : plages autorisées.
+    Le security group filtre par source et par port, pas par adresse de destination : un port ouvert l'est sur toutes les adresses de l'instance.
+  EOT
   type = list(object({
     role            = string
     name            = string
@@ -202,6 +207,12 @@ variable "scaleway_instances" {
     zone            = optional(string)
     public_ip_roles = optional(list(string), [])
     ssh_sources     = optional(list(string), ["::/0"])
+    inbound_rules = optional(list(object({
+      protocol = string
+      port     = number
+      sources  = optional(list(string), ["::/0"])
+      comment  = optional(string, "")
+    })), [])
     root_volume = optional(object({
       volume_type = optional(string, "l_ssd")
       size_in_gb  = optional(number, 20)
@@ -222,5 +233,14 @@ variable "scaleway_instances" {
       ]
     ]))
     error_message = "scaleway_instances : public_ip_roles désigne un rôle absent de scaleway_public_ips."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for instance in var.scaleway_instances : [
+        for rule in instance.inbound_rules : contains(["TCP", "UDP"], rule.protocol) && rule.port >= 1 && rule.port <= 65535 && rule.port != 22
+      ]
+    ]))
+    error_message = "scaleway_instances : inbound_rules attend protocol TCP ou UDP et un port de 1 à 65535 ; le port 22 se règle par ssh_sources."
   }
 }

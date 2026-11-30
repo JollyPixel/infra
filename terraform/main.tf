@@ -128,7 +128,7 @@ resource "scaleway_instance_security_group" "this" {
   for_each = local.instances
 
   name        = "${each.value.name}.security-group"
-  description = "Entrée refusée par défaut ; SSH et ICMP autorisés."
+  description = "Entrée refusée par défaut ; SSH, ICMP et ports de l'inventaire autorisés."
   zone        = each.value.zone
   project_id  = scaleway_account_project.this.id
 
@@ -154,6 +154,22 @@ resource "scaleway_instance_security_group" "this" {
       action   = "accept"
       protocol = "ICMP"
       ip_range = inbound_rule.value
+    }
+  }
+
+  # Ports de l'inventaire (inbound_rules), à la suite : l'ordre des règles
+  # existantes ne change pas.
+  dynamic "inbound_rule" {
+    for_each = flatten([
+      for rule in each.value.inbound_rules : [
+        for source in rule.sources : { protocol = rule.protocol, port = rule.port, ip_range = source }
+      ]
+    ])
+    content {
+      action   = "accept"
+      protocol = inbound_rule.value.protocol
+      port     = inbound_rule.value.port
+      ip_range = inbound_rule.value.ip_range
     }
   }
 

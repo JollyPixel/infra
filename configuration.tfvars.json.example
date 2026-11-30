@@ -68,6 +68,23 @@
       ],
       "ssh_sources": [
         "::/0"
+      ],
+      "inbound_rules": [
+        {
+          "protocol": "TCP",
+          "port": 80,
+          "comment": "HTTP"
+        },
+        {
+          "protocol": "TCP",
+          "port": 443,
+          "comment": "HTTPS"
+        },
+        {
+          "protocol": "UDP",
+          "port": 51820,
+          "comment": "WireGuard"
+        }
       ]
     }
   ]
