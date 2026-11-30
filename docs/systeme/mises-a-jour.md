@@ -5,7 +5,7 @@ Deux mécanismes se complètent :
 | Mécanisme | Rôle | Fréquence | Portée | Redémarrage |
 | --- | --- | --- | --- | --- |
 | `unattended-upgrades` | `hardening` | chaque jour | mises à jour de sécurité | non |
-| `auto-update.timer` | `auto_update` | chaque dimanche à 02:00, heure de Paris | **tous** les paquets de l'OS | oui, systématique par défaut |
+| `auto-update.timer` | `auto_update` | chaque dimanche à 05:00, heure de Paris | **tous** les paquets de l'OS | oui, systématique par défaut |
 
 Le premier ferme vite les failles ; le second fait le reste (correctifs non
 liés à la sécurité, paquets hors de l'origine de sécurité) et fait démarrer
@@ -21,8 +21,13 @@ couvre Node.js installé par nvm ([../services/nodejs.md](../services/nodejs.md)
   sur les origines autorisées. Un minuteur dédié donne une heure fixe, un
   redémarrage systématique possible, et ne touche pas à la configuration de
   sécurité du rôle `hardening`.
-- **Fuseau explicite dans l'échéance** : `OnCalendar=Sun *-*-* 02:00:00 Europe/Paris`.
-  L'heure reste 02:00 à Paris même si le fuseau de la machine change.
+- **Fuseau explicite dans l'échéance** : `OnCalendar=Sun *-*-* 05:00:00 Europe/Paris`.
+  L'heure reste 05:00 à Paris même si le fuseau de la machine change.
+- **05:00, après les autres tâches du dimanche** : l'analyse antivirus
+  (03:00) et la mise à jour de Node.js (04:30) ont commencé avant, et le
+  redémarrage relance les services Node.js que celle-ci a arrêtés. 05:00
+  existe chaque jour, une seule fois, toute l'année à Paris : les
+  changements d'heure (entre 02:00 et 03:00) ne touchent pas l'échéance.
 - **`apt-get dist-upgrade`** et non `upgrade` : un nouveau noyau ou une
   nouvelle dépendance s'installent, au lieu d'être retenus.
 - **Journal systemd** (`SyslogIdentifier=auto-update`), persistant et borné
@@ -69,7 +74,7 @@ initramfs incomplet) risquerait une machine qui ne démarre plus.
 | Variable | Défaut | Rôle |
 | --- | --- | --- |
 | `auto_update_enabled` | `true` | minuteur actif ; `false` l'arrête et le désactive |
-| `auto_update_calendar` | `Sun *-*-* 02:00:00` | échéance (format `OnCalendar`), sans fuseau |
+| `auto_update_calendar` | `Sun *-*-* 05:00:00` | échéance (format `OnCalendar`), sans fuseau |
 | `auto_update_timezone` | `Europe/Paris` | fuseau ajouté à l'échéance ; obligatoire |
 | `auto_update_persistent` | `false` | rattraper au démarrage une échéance manquée |
 | `auto_update_reboot` | `always` | `always` (systématique), `if-required` (si `/run/reboot-required` existe), `never` |
@@ -86,16 +91,23 @@ suivant.
 
 ## Calendrier des tâches planifiées
 
-| Tâche | Échéance |
-| --- | --- |
-| `logrotate` | toutes les heures |
-| `apt-daily` (listes) et `apt-daily-upgrade` (unattended-upgrades) | chaque jour, heures aléatoires de la distribution |
-| **`auto-update`** | **dimanche 02:00**, redémarrage quelques minutes plus tard |
-| `clamav-scan` | dimanche 03:30, délai aléatoire de 30 minutes |
-| `nvm-node-update` | lundi 04:30, délai aléatoire d'une heure |
+Heures de Paris.
 
-L'analyse antivirus commence après le redémarrage tant que la mise à jour
-dure moins d'une heure et demie environ.
+| Tâche | Rôle | Échéance |
+| --- | --- | --- |
+| `logrotate` | `logrotate` | toutes les heures, délai aléatoire de 5 minutes |
+| `apt-daily` (listes) et `apt-daily-upgrade` (unattended-upgrades) | `hardening` | chaque jour, heures aléatoires de la distribution |
+| `clamav-scan` | `clamav` | dimanche 03:00, heure de Paris |
+| `nvm-node-update` | `nvm` | dimanche 04:30 : arrêt des services Node.js, mise à jour de Node.js, **sans relance** (20 minutes au plus) |
+| **`auto-update`** | `auto_update` | **dimanche 05:00**, redémarrage quelques minutes plus tard : les services repartent |
+| `nvm-services-start` | `nvm` | dimanche 06:00, seulement si des services Node.js sont déclarés : relance si la machine n'a pas redémarré |
+
+Le dimanche, de 04:30 au redémarrage qui suit 05:00, les services Node.js
+sont arrêtés et Caddy affiche sa page de maintenance
+([../services/caddy.md](../services/caddy.md#page-de-maintenance)).
+L'analyse antivirus commence à 03:00 ; une analyse encore en
+cours à l'heure du redémarrage est interrompue, et reprend le dimanche
+suivant.
 
 ## Appliquer et vérifier
 
@@ -108,7 +120,7 @@ Sur la machine :
 ```bash
 systemctl list-timers auto-update.timer        # prochaine échéance
 systemctl cat auto-update.timer auto-update.service
-systemd-analyze calendar --iterations=5 'Sun *-*-* 02:00:00 Europe/Paris'
+systemd-analyze calendar --iterations=5 'Sun *-*-* 05:00:00 Europe/Paris'
 journalctl -u auto-update -b -1                # dernière exécution (démarrage précédent)
 journalctl --list-boots | tail -3              # le redémarrage du dimanche
 systemctl --failed                             # une mise à jour en échec
@@ -121,13 +133,14 @@ installer : `apt list --upgradable`.
 
 ## Pièges
 
-- **Passage à l'heure d'été** (dernier dimanche de mars) : 02:00 n'existe
-  pas à Paris ce jour-là, et systemd saute l'échéance ; la mise à jour a lieu
-  le dimanche suivant. Au passage à l'heure d'hiver, 02:00 existe deux fois :
-  une seule exécution. À vérifier avec la version de systemd de la machine :
+- **Changement d'heure** : à Paris, il a lieu le dimanche entre 02:00 et
+  03:00 ; 05:00 existe une seule fois ces jours-là, et l'échéance n'est ni
+  sautée ni doublée. Une échéance déplacée entre 02:00 et 03:00 le serait
+  (sautée au passage à l'heure d'été, ou atteinte deux fois au passage à
+  l'heure d'hiver) : à vérifier avant de la changer, avec
   `systemd-analyze calendar --base-time='<samedi précédent> 12:00' --iterations=2 '<échéance>'`.
 - **Sessions ouvertes** : elles reçoivent l'annonce du redémarrage, puis sont
-  coupées. Une commande longue lancée le dimanche vers 02:00 est perdue ;
+  coupées. Une commande longue lancée le dimanche vers 05:00 est perdue ;
   `sudo shutdown -c` annule un redémarrage annoncé.
 - **Mise à jour en échec** : pas de redémarrage, pas d'alerte ; cela ne se voit
   qu'en se connectant (`systemctl --failed`). Une exécution interrompue par
@@ -137,7 +150,7 @@ installer : `apt list --upgradable`.
   peut retenir quelques jours un paquet en cours de diffusion ; il passe une
   semaine suivante.
 - **Après redémarrage**, les services se relancent seuls (sshd, nftables,
-  WireGuard, Caddy). Une mise à jour qui casserait l'un d'eux, sshd ou
+  WireGuard, Caddy, et les services Node.js activés au démarrage). Une mise à jour qui casserait l'un d'eux, sshd ou
   WireGuard surtout, laisse la console série du fournisseur comme accès de
   secours.
 - Ansible ne fixe aucune version : ce rôle n'installe ni ne retient aucun

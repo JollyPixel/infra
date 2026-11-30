@@ -16,14 +16,14 @@ planifiée parcourt une liste de dossiers.
 | Variable | Défaut | Rôle |
 | --- | --- | --- |
 | `clamav_scan_paths` | `/home`, `/root`, `/etc`, `/opt`, `/srv`, `/tmp`, `/var/tmp` | dossiers analysés |
-| `clamav_scan_calendar` | `Sun *-*-* 03:30:00` | échéance de l'analyse |
+| `clamav_scan_calendar` | `Sun *-*-* 03:00:00` | échéance de l'analyse |
 | `clamav_log_file` | `/var/log/clamav/scan.log` | journal de l'analyse |
 
 ### Analyse planifiée
 
 | Unité | Réglage |
 | --- | --- |
-| `clamav-scan.timer` | chaque dimanche à 03:30, délai aléatoire de 30 minutes ; `Persistent=true` : une échéance manquée (machine arrêtée) est rattrapée au démarrage |
+| `clamav-scan.timer` | chaque dimanche à 03:00, heure de Paris (fuseau explicite, `clamav_scan_timezone`) ; `Persistent=true` : une échéance manquée (machine arrêtée) est rattrapée au démarrage |
 | `clamav-scan.service` | `clamscan --recursive --infected --no-summary --cross-fs=no --log=<journal> <dossiers>` ; priorité basse (`Nice=19`, E/S en `idle`) ; ne démarre que si la base de signatures `/var/lib/clamav/main.cvd` existe |
 
 `clamscan` rend le code 1 quand il trouve au moins un fichier infecté :

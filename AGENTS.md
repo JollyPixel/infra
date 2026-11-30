@@ -100,19 +100,20 @@ rôle a un tag de son nom : `scripts/ansible-spoke site --diff --tags <rôle>`.
 | Rôle | Couche | Détail |
 | --- | --- | --- |
 | `network` | adresses dédiées des blocs IPv6 sur l'interface publique | [réseau](docs/reseau/adresses-dns.md) |
+| `network_nat64` | accès aux services sans IPv6 (dont `github.com`) par un DNS64/NAT64 public, pour les domaines listés | [NAT64](docs/reseau/nat64.md) |
 | `sshd` | sshd durci, clé uniquement | [SSH et console](docs/systeme/ssh-console.md) |
 | `console` | mot de passe du compte d'administration, pour la console série du fournisseur | [SSH et console](docs/systeme/ssh-console.md) |
 | `tools` | outils de base : diagnostic réseau et système, transfert, édition ; aucune version fixée, pas de compilateur | [outils](docs/systeme/outils.md) |
-| `hardening` | noyau, modules, images mémoire, mises à jour de sécurité, audit | [durcissement](docs/systeme/durcissement.md) |
-| `auto_update` | mise à jour complète de l'OS chaque dimanche à 02:00 (Europe/Paris), puis redémarrage | [mises à jour](docs/systeme/mises-a-jour.md) |
+| `hardening` | noyau, modules, limites et images mémoire, audit, sessions, bannières, droits, clavier, fuseau, mises à jour de sécurité | [durcissement](docs/systeme/durcissement.md) |
+| `auto_update` | mise à jour complète de l'OS chaque dimanche à 05:00 (Europe/Paris), puis redémarrage | [mises à jour](docs/systeme/mises-a-jour.md) |
 | `journald` | journal systemd persistant, compressé, borné en taille et en durée | [journaux](docs/systeme/journaux.md) |
 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, compression zstd | [journaux](docs/systeme/journaux.md) |
 | `apparmor` | socle AppArmor et mode des profils de service (`complain` par défaut) | [AppArmor](docs/systeme/apparmor.md) |
 | `clamav` | antivirus : signatures à jour, analyse planifiée, sans démon résident | [antivirus](docs/systeme/antivirus.md) |
 | `wireguard` | tunnel d'administration | [WireGuard](docs/reseau/wireguard.md) |
 | `firewall` | pare-feu nftables de l'OS | [pare-feu](docs/reseau/pare-feu.md) |
-| `caddy` | reverse proxy HTTPS, certificats, profil AppArmor | [Caddy](docs/services/caddy.md) |
-| `nvm` | Node.js par nvm, sous un compte sans privilège | [Node.js](docs/services/nodejs.md) |
+| `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance, profil AppArmor | [Caddy](docs/services/caddy.md) |
+| `nvm` | Node.js par nvm, sous un compte sans privilège ; mise à jour le dimanche à 04:30, services Node.js arrêtés jusqu'au redémarrage de 05:00 | [Node.js](docs/services/nodejs.md) |
 
 Fonctionnement d'Ansible (inventaire, variables d'hôte, wrapper) :
 [docs/deploiement/ansible.md](docs/deploiement/ansible.md).
@@ -175,8 +176,11 @@ Conventions des rôles :
 ## Points connus
 
 - **IPv6 seul.** Le poste doit avoir une connectivité IPv6 jusque dans WSL
-  ([docs/poste/wsl.md](docs/poste/wsl.md)). La machine ne joint aucun service en IPv4
-  seul, dont `github.com`.
+  ([docs/poste/wsl.md](docs/poste/wsl.md)). La machine joint les services
+  sans IPv6, dont `github.com`, à travers un service DNS64/NAT64 public, pour
+  les seuls domaines de `network_nat64_domains` ; tout autre service en IPv4
+  seul lui reste injoignable. Ce service tiers gratuit voit la destination de
+  ce trafic, sans pouvoir le lire ([docs/reseau/nat64.md](docs/reseau/nat64.md)).
 - **DNS.** La zone du domaine public vit dans un projet Scaleway commun à
   plusieurs projets (`dns.project`). Ce dépôt n'y gère que ses propres
   enregistrements, jamais la zone.
@@ -186,6 +190,11 @@ Conventions des rôles :
 - **Ports.** Le security group filtre par port et par source ; le pare-feu de
   l'OS ajoute l'adresse de destination (`address_role` d'une règle). Les deux
   viennent des mêmes `inbound_rules` de l'inventaire.
+- **Fenêtre de maintenance du dimanche** (heure de Paris) : à 04:30, la mise
+  à jour de Node.js arrête les services Node.js (`vars.nvm.services`) sans
+  les relancer ; à 05:00, la mise à jour de l'OS redémarre la machine, et ils
+  repartent. Entre les deux, Caddy sert sa page de maintenance (503)
+  ([docs/systeme/mises-a-jour.md](docs/systeme/mises-a-jour.md#calendrier-des-tâches-planifiées)).
 - **HTTP n'est pas exposé.** Caddy obtient ses certificats par le port 443
   (défi TLS-ALPN-01) : pas de port 80, pas de redirection HTTP vers HTTPS.
 - **AppArmor est en apprentissage** pour les profils de service : rien n'est

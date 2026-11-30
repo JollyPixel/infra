@@ -3,9 +3,10 @@
 Description=Mise à jour de Node.js {{ nvm_node_major }} (nvm)
 
 [Timer]
-OnCalendar={{ nvm_auto_update_calendar }}
-RandomizedDelaySec=1h
-Persistent=true
+# Fuseau explicite : l'heure ne dépend pas du fuseau de la machine.
+OnCalendar={{ nvm_auto_update_calendar }} {{ nvm_auto_update_timezone }}
+AccuracySec=1min
+Persistent=false
 
 [Install]
 WantedBy=timers.target

@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Relance des services Node.js après la mise à jour (filet de sécurité)
+
+[Timer]
+OnCalendar={{ nvm_services_restart_calendar }} {{ nvm_auto_update_timezone }}
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

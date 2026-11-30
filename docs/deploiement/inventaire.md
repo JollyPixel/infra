@@ -114,10 +114,12 @@ les lignes de la sortie `hosts`.
 | `wireguard.network` | OpenTofu, `wireguard` | réseau du tunnel, forme `<préfixe>::/<longueur>` ; la machine y prend `<préfixe>::1` |
 | `wireguard.peers[]` | `wireguard` | pairs : `name`, `public_key`, `address` |
 | `wireguard.flows[]` | `firewall` | flux acceptés par le tunnel (`name`, `protocol`, `port`) ; remplace la liste par défaut |
-| `caddy.sites[]` | `caddy` | sites : `address_role` (doit porter un nom DNS), `upstream` |
+| `caddy.sites[]` | `caddy` | sites : `address_role` (doit porter un nom DNS) ; `upstream` (`hôte:port`), absent ou vide : page de maintenance seule ; `stream_close_delay` (facultatif, par exemple `5m`) : délai laissé aux connexions longues quand Caddy recharge sa configuration |
+| `nvm.services[]` | `nvm` | unités systemd qui utilisent Node.js : arrêtées avant la mise à jour du dimanche à 04:30, relancées par le redémarrage qui suit (ou à 06:00) ; liste vide : aucun service |
 
 Détail : [../reseau/wireguard.md](../reseau/wireguard.md),
-[../services/caddy.md](../services/caddy.md).
+[../services/caddy.md](../services/caddy.md),
+[../services/nodejs.md](../services/nodejs.md).
 
 ## Après une modification
 

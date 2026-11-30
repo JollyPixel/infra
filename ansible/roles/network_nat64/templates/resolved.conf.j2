@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# DNS64 : résolveurs d'un service NAT64 public pour les noms sans IPv6.
+# Un domaine de routage (~domaine) envoie à ces résolveurs les seules requêtes
+# de ce domaine ; « ~. » leur envoie tout.
+[Resolve]
+DNS={{ network_nat64_dns | join(' ') }}
+{% if network_nat64_domains | length > 0 %}
+Domains={{ network_nat64_domains | map('regex_replace', '^', '~') | join(' ') }}
+{% else %}
+Domains=~.
+{% endif %}

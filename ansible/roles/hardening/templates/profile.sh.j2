@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# Shells de connexion interactifs (SSH, console série, tmux) : masque de
+# création des fichiers et fermeture d'un shell inactif à l'invite.
+case $- in
+  *i*)
+    umask {{ hardening_umask }}
+{% if hardening_session_timeout | int > 0 %}
+    # TMOUT en lecture seule ; déjà fixé (fichier relu), il n'est pas reposé.
+    if ( TMOUT=0 ) 2>/dev/null; then
+      TMOUT={{ hardening_session_timeout | int }}
+      readonly TMOUT
+      export TMOUT
+    fi
+{% endif %}
+    ;;
+esac

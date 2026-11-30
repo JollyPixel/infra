@@ -1,0 +1,6 @@
+---
+- name: Redémarrer systemd-resolved
+  ansible.builtin.systemd_service:
+    name: systemd-resolved.service
+    state: restarted
+  when: not ansible_check_mode

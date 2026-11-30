@@ -2,37 +2,86 @@
 hardening_packages:
   - auditd
   - unattended-upgrades
+  - chrony
 
-# Modules du noyau jamais utiles sur ces instances : protocoles réseau rares
-# et systèmes de fichiers exotiques.
+# Fuseau horaire de l'OS (déjà posé par cloud-init au premier démarrage ;
+# tenu ici). Les journaux et les tâches planifiées suivent cette heure.
+hardening_timezone: Europe/Paris
+
+# Disposition du clavier de la console texte (tty1, celle de la console
+# graphique du fournisseur) : /etc/default/keyboard, au format XKB. La console
+# série n'est pas concernée : elle reçoit des caractères, déjà traduits par le
+# clavier du poste.
+hardening_keyboard_model: pc105
+hardening_keyboard_layout: fr
+hardening_keyboard_variant: ""
+hardening_keyboard_options: ""
+
+# Modules du noyau jamais utiles sur ces instances : protocoles réseau rares,
+# systèmes de fichiers exotiques, bus et périphériques absents d'une machine
+# virtuelle. Ni wireguard, ni nftables, ni squashfs (snapd), ni vfat (/boot/efi).
 hardening_disabled_modules:
+  # Protocoles réseau
   - dccp
   - sctp
   - rds
   - tipc
+  - atm
+  - can
+  - appletalk
+  - ax25
+  - netrom
+  - rose
+  - x25
+  - ieee802154
+  - n_hdlc
+  # Systèmes de fichiers
   - cramfs
   - freevxfs
   - hfs
   - hfsplus
   - jffs2
   - udf
+  # Bus et périphériques
   - usb-storage
+  - firewire-core
+  - thunderbolt
+  - bluetooth
+  # Pilote vidéo de test, sans usage sur un serveur
+  - vivid
 
-# Rapporteur de plantages de la distribution : il capture des images mémoire
-# et remet fs.suid_dumpable à 2 à chaque démarrage. Arrêté et masqué.
+# Unités arrêtées et masquées, si elles existent sur la machine :
+# - le rapporteur de plantages de la distribution (apport) : il capture des
+#   images mémoire et remet fs.suid_dumpable à 2 à chaque démarrage ;
+# - ModemManager : aucun modem sur une machine virtuelle.
 hardening_masked_units:
   - apport.service
   - apport-autoreport.path
   - apport-autoreport.timer
   - apport-forward.socket
+  - ModemManager.service
 
 # /!\ accept_ra n'est pas touché : la route IPv6 par défaut en dépend.
+# /!\ kernel.modules_disabled n'est pas posé : WireGuard et nftables chargent
+# leurs modules à la demande, après le démarrage.
+# Chaque paramètre doit exister sur le noyau de la machine : le rôle relit sa
+# valeur et échoue en cas d'écart.
 hardening_sysctl:
   kernel.kptr_restrict: 2
   kernel.dmesg_restrict: 1
   kernel.yama.ptrace_scope: 1
   kernel.unprivileged_bpf_disabled: 1
   kernel.randomize_va_space: 2
+  # Lisible par root seulement : le contrôle final du rôle tourne en root.
+  net.core.bpf_jit_harden: 2
+  # Aucune image mémoire : le noyau la confie à un programme qui l'ignore.
+  kernel.core_pattern: "|/bin/false"
+  # Pas de remplacement du noyau à chaud (kexec). Irréversible jusqu'au
+  # prochain démarrage ; kdump n'est pas installé.
+  kernel.kexec_load_disabled: 1
+  dev.tty.ldisc_autoload: 0
+  dev.tty.legacy_tiocsti: 0
+  vm.unprivileged_userfaultfd: 0
   fs.protected_hardlinks: 1
   fs.protected_symlinks: 1
   fs.protected_fifos: 2
@@ -40,18 +89,88 @@ hardening_sysctl:
   fs.suid_dumpable: 0
   net.ipv4.ip_forward: 0
   net.ipv4.tcp_syncookies: 1
+  net.ipv4.tcp_rfc1337: 1
   net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv4.icmp_ignore_bogus_error_responses: 1
   net.ipv4.conf.all.rp_filter: 1
   net.ipv4.conf.default.rp_filter: 1
   net.ipv4.conf.all.accept_redirects: 0
   net.ipv4.conf.default.accept_redirects: 0
+  net.ipv4.conf.all.secure_redirects: 0
+  net.ipv4.conf.default.secure_redirects: 0
   net.ipv4.conf.all.send_redirects: 0
   net.ipv4.conf.default.send_redirects: 0
   net.ipv4.conf.all.accept_source_route: 0
   net.ipv4.conf.default.accept_source_route: 0
   net.ipv4.conf.all.log_martians: 1
+  net.ipv4.conf.default.log_martians: 1
   net.ipv6.conf.all.forwarding: 0
   net.ipv6.conf.all.accept_redirects: 0
   net.ipv6.conf.default.accept_redirects: 0
   net.ipv6.conf.all.accept_source_route: 0
   net.ipv6.conf.default.accept_source_route: 0
+
+# Sessions interactives (shells de connexion : SSH, console série, tmux) :
+# masque de création des fichiers, et fermeture d'un shell resté inactif à
+# l'invite (en secondes ; 0 : jamais). Les sessions non interactives
+# (Ansible, services) ne sont pas concernées.
+hardening_umask: "027"
+hardening_session_timeout: 900
+
+# Bannière de la console (/etc/issue) et des connexions réseau
+# (/etc/issue.net) : avertissement, sans version de l'OS.
+hardening_banner: |
+  Système privé. Accès réservé aux personnes autorisées.
+  Toute connexion et toute action sont journalisées.
+
+# Comptes autorisés à utiliser crontab (les tâches planifiées des services
+# passent par des minuteurs systemd).
+hardening_cron_allow:
+  - root
+
+# Règles du journal d'audit (auditd) : modifications des fichiers sensibles,
+# changements d'heure, de nom ou de modules, montages et élévations de
+# privilège. Pas de règle sur adjtimex : chrony l'appelle sans cesse.
+hardening_audit_rules:
+  # Comptes et authentification
+  - -w /etc/passwd -p wa -k identity
+  - -w /etc/group -p wa -k identity
+  - -w /etc/shadow -p wa -k identity
+  - -w /etc/gshadow -p wa -k identity
+  - -w /etc/security/opasswd -p wa -k identity
+  - -w /etc/pam.d -p wa -k pam
+  - -w /etc/sudoers -p wa -k sudoers
+  - -w /etc/sudoers.d -p wa -k sudoers
+  - -w /etc/ssh/sshd_config -p wa -k sshd
+  - -w /etc/ssh/sshd_config.d -p wa -k sshd
+  # Connexions
+  - -w /var/log/lastlog -p wa -k logins
+  - -w /var/log/wtmp -p wa -k session
+  - -w /var/log/btmp -p wa -k session
+  # Réseau, pare-feu, tunnel, AppArmor
+  - -a always,exit -F arch=b64 -S sethostname,setdomainname -k network
+  - -a always,exit -F arch=b32 -S sethostname,setdomainname -k network
+  - -w /etc/hosts -p wa -k network
+  - -w /etc/hostname -p wa -k network
+  - -w /etc/netplan -p wa -k network
+  - -w /etc/nftables.conf -p wa -k firewall
+  - -w /etc/wireguard -p wa -k wireguard
+  - -w /etc/apparmor -p wa -k apparmor
+  - -w /etc/apparmor.d -p wa -k apparmor
+  # Heure
+  - -a always,exit -F arch=b64 -S settimeofday,clock_settime -k time
+  - -a always,exit -F arch=b32 -S settimeofday,clock_settime -k time
+  - -w /etc/localtime -p wa -k time
+  # Modules du noyau
+  - -a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules
+  - -a always,exit -F arch=b32 -S init_module,finit_module,delete_module -k modules
+  - -w /usr/bin/kmod -p x -k modules
+  # Tâches planifiées et unités systemd
+  - -w /etc/crontab -p wa -k cron
+  - -w /etc/cron.d -p wa -k cron
+  - -w /etc/systemd/system -p wa -k systemd
+  # Montages par un utilisateur connecté, élévations de privilège (sudo)
+  - -a always,exit -F arch=b64 -S mount -F auid>=1000 -F auid!=unset -k mounts
+  - -a always,exit -F arch=b32 -S mount -F auid>=1000 -F auid!=unset -k mounts
+  - -a always,exit -F arch=b64 -C euid!=uid -F auid!=unset -S execve -k user_emulation
+  - -a always,exit -F arch=b32 -C euid!=uid -F auid!=unset -S execve -k user_emulation

@@ -3,8 +3,8 @@
 Description=Analyse antivirus planifiée (ClamAV)
 
 [Timer]
-OnCalendar={{ clamav_scan_calendar }}
-RandomizedDelaySec=30min
+OnCalendar={{ clamav_scan_calendar }} {{ clamav_scan_timezone }}
+AccuracySec=1min
 Persistent=true
 
 [Install]

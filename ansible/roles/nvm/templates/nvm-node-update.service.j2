@@ -1,11 +1,11 @@
 # {{ ansible_managed }}
 [Unit]
-Description=Mise à jour de Node.js {{ nvm_node_major }} (nvm)
+Description=Mise à jour de Node.js {{ nvm_node_major }} (nvm), services arrêtés
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-User={{ nvm_user }}
-Group={{ nvm_user }}
-ExecStart={{ nvm_home }}/bin/nvm-node-update
+ExecStart=/usr/local/sbin/nvm-node-maintenance
+TimeoutStartSec=20min
+SyslogIdentifier=nvm-node-update

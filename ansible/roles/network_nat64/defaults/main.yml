@@ -1,0 +1,26 @@
+---
+# Accès aux services qui n'ont pas d'IPv6 (dont github.com) depuis une machine
+# IPv6 seule, par un service DNS64/NAT64 public : son résolveur fabrique une
+# adresse IPv6 pour un nom qui n'en a pas, et sa passerelle relaie le trafic
+# vers l'adresse IPv4 réelle.
+network_nat64_enabled: true
+
+# Résolveurs DNS64 du fournisseur (service public, sans engagement de
+# disponibilité : en indiquer plusieurs).
+network_nat64_dns:
+  - 2a01:4f8:c2c:123f::1
+  - 2a01:4f9:c010:3f02::1
+  - 2a00:1098:2c::1
+
+# Domaines résolus par ces résolveurs ; tous les autres noms restent résolus
+# par les résolveurs de l'hébergeur. Le fournisseur NAT64 ne voit ainsi que
+# les requêtes et le trafic de ces domaines.
+# Liste vide : TOUS les noms passent par le fournisseur NAT64.
+network_nat64_domains:
+  - github.com
+  - githubusercontent.com
+  - githubassets.com
+  - pnpm.io
+
+# Nom sans IPv6 qui sert au contrôle final du rôle.
+network_nat64_check_host: github.com

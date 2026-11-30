@@ -9,7 +9,7 @@ VPS infrastructure setup
 | `configuration.tfvars.json` | inventaire : la seule donnée de l'infrastructure (projet, domaines, clés SSH, IP, DNS, instances) ; confidentiel, local au poste, jamais versionné |
 | `configuration.tfvars.json.example` | modèle de l'inventaire |
 | `terraform/` | stack OpenTofu : projet Scaleway, clés SSH, IP flexibles, security groups, instances, cloud-init |
-| `ansible/` | stack Ansible : un rôle par couche (réseau, sshd, console série, outils, durcissement, journaux, AppArmor, antivirus, WireGuard, pare-feu, Caddy, Node.js) |
+| `ansible/` | stack Ansible : un rôle par couche (réseau, NAT64, sshd, console série, outils, durcissement, mises à jour, journaux, AppArmor, antivirus, WireGuard, pare-feu, Caddy, Node.js) |
 | `docs/` | documentation par thème : poste, secrets, déploiement, réseau, système, services, exploitation |
 | `scripts/` | `tofu-spoke` (wrapper OpenTofu), `ansible-spoke` (wrapper Ansible), `kp-project-key` |
 | `.env.example` | modèle du `.env` local (jamais versionné) |

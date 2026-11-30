@@ -5,16 +5,46 @@
 # jour sur la machine par une tâche planifiée (nvm_auto_update).
 nvm_node_major: 26
 
-# Compte sans privilège qui possède nvm et Node.js, et sous lequel tournent
-# les applications : ni mot de passe, ni accès SSH.
+# Compte sans privilège qui possède nvm et Node.js : ni mot de passe, ni
+# accès SSH. Les dossiers sont lisibles par tous : une application qui tourne
+# sous un autre compte doit pouvoir exécuter Node.js.
 nvm_user: node
 nvm_home: /srv/node
 nvm_dir: "{{ nvm_home }}/.nvm"
 
-# Les mises à jour automatiques de l'OS ne couvrent pas Node.js installé par
-# nvm : cette tâche planifiée installe la dernière version de la majeure.
+# Chemin STABLE de la version en service : un lien que la mise à jour
+# déplace. C'est lui qu'une unité ou un script doit désigner
+# ({{ '{{' }} nvm_current {{ '}}' }}/bin/node), jamais un dossier de version.
+nvm_current: "{{ nvm_home }}/current"
+
+# Node.js ne vient que de nvm : les paquets de la distribution qui
+# l'installeraient à côté sont écartés d'APT (aucune mise à jour de l'OS ne
+# peut les poser).
+nvm_apt_excluded:
+  - nodejs
+  - nodejs-doc
+  - npm
+  - "libnode*"
+  - "node-*"
+
+# Mise à jour planifiée : les mises à jour de l'OS ne couvrent pas un Node.js
+# installé par nvm. La procédure ARRÊTE d'abord les services qui utilisent
+# Node.js, installe la dernière version de la majeure, et ne les relance pas :
+# ils repartent au redémarrage de la machine qui suit la mise à jour de l'OS
+# (rôle auto_update).
 nvm_auto_update: true
-nvm_auto_update_calendar: "Mon *-*-* 04:30:00"
+nvm_auto_update_calendar: "Sun *-*-* 04:30:00"
+nvm_auto_update_timezone: Europe/Paris
+
+# Services systemd qui utilisent Node.js, arrêtés avant la mise à jour
+# (services.nvm.services de l'inventaire). Tout autre processus qui exécute
+# un binaire de nvm est arrêté lui aussi.
+nvm_services: "{{ (services.nvm | default({})).services | default([]) }}"
+
+# Filet de sécurité : si la machine n'a pas redémarré (mise à jour de l'OS en
+# échec), les services sont relancés à cette échéance. Sans effet s'ils
+# tournent déjà.
+nvm_services_restart_calendar: "Sun *-*-* 06:00:00"
 
 # nvm lui-même : dernière publication au moment de la première installation
 # (résolue sur le poste, qui joint l'API GitHub). Il n'est pas remplacé

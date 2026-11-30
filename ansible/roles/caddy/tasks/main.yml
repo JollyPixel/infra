@@ -1,10 +1,72 @@
 ---
 # Reverse proxy Caddy : il obtient et renouvelle lui-même ses certificats
 # (client ACME intégré), sans agent Let's Encrypt séparé.
+- name: Dossier des clés de dépôts
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Clé du dépôt officiel de Caddy
+  ansible.builtin.get_url:
+    url: "{{ caddy_repository_key_url }}"
+    dest: "{{ caddy_repository_keyring }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Dépôt officiel de Caddy
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/caddy-stable.list
+    content: |
+      # Géré par Ansible (rôle caddy).
+      deb [signed-by={{ caddy_repository_keyring }}] {{ caddy_repository_url }} any-version main
+    owner: root
+    group: root
+    mode: "0644"
+  register: caddy_repository
+
 - name: Paquet Caddy
   ansible.builtin.apt:
     name: caddy
     state: present
+    update_cache: "{{ caddy_repository is changed }}"
+
+# La version ne se fixe pas ici ; seul un paquet plus ancien que le plancher
+# exigé par la configuration est mis à niveau, une fois.
+- name: Version de Caddy installée
+  ansible.builtin.command: caddy version
+  register: caddy_version_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Mise à niveau de Caddy sous le plancher requis
+  ansible.builtin.apt:
+    name: caddy
+    state: latest  # noqa: package-latest
+    update_cache: true
+  when: >-
+    caddy_version_installed.rc != 0
+    or (caddy_version_installed.stdout.split()[0] | regex_replace('^v', '')) is version(caddy_minimum_version, '<')
+
+- name: Dossier de la page de maintenance
+  ansible.builtin.file:
+    path: "{{ caddy_maintenance_dir }}"
+    state: directory
+    owner: root
+    group: caddy
+    mode: "0750"
+
+- name: Page de maintenance
+  ansible.builtin.copy:
+    src: maintenance.html
+    dest: "{{ caddy_maintenance_dir }}/index.html"
+    owner: root
+    group: caddy
+    mode: "0640"
 
 # Le profil AppArmor de Caddy vit dans ce rôle ; il est posé par le rôle
 # apparmor, avant toute (re)mise en service.

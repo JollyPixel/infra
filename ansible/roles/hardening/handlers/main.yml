@@ -2,3 +2,36 @@
 - name: Appliquer sysctl
   ansible.builtin.command: sysctl --system
   changed_when: true
+
+# Le gestionnaire relit system.conf.d : la limite vaut pour les services
+# démarrés ensuite.
+- name: Recharger systemd (hardening)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+# Réapplique les options de fstab aux systèmes de fichiers déjà montés par
+# systemd (/ et /dev/shm), comme au démarrage.
+- name: Remonter /dev/shm
+  ansible.builtin.systemd_service:
+    name: systemd-remount-fs.service
+    state: restarted
+  when: not ansible_check_mode
+
+# Les règles de rules.d sont assemblées et chargées ; une règle invalide fait
+# échouer le chargement.
+- name: Charger les règles d'audit
+  ansible.builtin.command: augenrules --load
+  changed_when: true
+
+# Fichiers lus au démarrage (keyboard-setup.service) : sans eux, l'ancienne
+# disposition reviendrait.
+- name: Enregistrer la disposition du clavier
+  ansible.builtin.command: setupcon --save-only
+  changed_when: true
+
+# Application immédiate aux consoles virtuelles. Sans console attachée, elle
+# peut échouer : la disposition est de toute façon prise au prochain démarrage.
+- name: Appliquer la disposition du clavier
+  ansible.builtin.command: setupcon --keyboard-only --force
+  changed_when: true
+  failed_when: false

@@ -31,6 +31,9 @@ profile caddy /usr/bin/caddy flags=({{ apparmor_mode }},attach_disconnected) {
   /run/caddy/** rw,
   /run/systemd/notify w,
   /etc/machine-id r,
+  # Types MIME des fichiers servis (page de maintenance).
+  /usr/share/mime/globs2 r,
+  /etc/mime.types r,
   @{PROC}/sys/net/core/somaxconn r,
   @{PROC}/@{pid}/cgroup r,
   @{PROC}/@{pid}/mountinfo r,

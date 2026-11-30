@@ -8,7 +8,7 @@ auto_update_enabled: true
 # Échéance de la tâche planifiée, au format OnCalendar de systemd, SANS le
 # fuseau : celui-ci est ajouté depuis auto_update_timezone, pour que l'heure
 # ne dépende pas du fuseau de la machine.
-auto_update_calendar: "Sun *-*-* 02:00:00"
+auto_update_calendar: "Sun *-*-* 05:00:00"
 auto_update_timezone: Europe/Paris
 
 # Échéance manquée (machine arrêtée à l'heure dite) : false, elle est perdue

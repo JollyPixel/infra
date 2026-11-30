@@ -1,6 +1,14 @@
 ---
 # Node.js par nvm, sous un compte sans privilège. Ansible ne tient que la
 # version majeure (nvm_node_major).
+- name: Paquets Node.js de la distribution écartés d'APT
+  ansible.builtin.template:
+    src: apt-preferences.j2
+    dest: /etc/apt/preferences.d/nvm
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Compte de Node.js
   ansible.builtin.user:
     name: "{{ nvm_user }}"
@@ -16,7 +24,7 @@
     state: directory
     owner: "{{ nvm_user }}"
     group: "{{ nvm_user }}"
-    mode: "0750"
+    mode: "0755"
   loop:
     - "{{ nvm_home }}"
     - "{{ nvm_dir }}"
@@ -69,6 +77,15 @@
     group: "{{ nvm_user }}"
     mode: "0750"
 
+- name: Procédure de mise à jour planifiée (arrêt des services, puis mise à jour)
+  ansible.builtin.template:
+    src: nvm-node-maintenance.sh.j2
+    dest: /usr/local/sbin/nvm-node-maintenance
+    owner: root
+    group: root
+    mode: "0750"
+    validate: bash -n %s
+
 # Seule la majeure compte : une version v<majeure>.* déjà installée suffit,
 # quelle que soit sa version mineure.
 - name: Versions de Node.js installées
@@ -78,11 +95,16 @@
     file_type: directory
   register: nvm_node_versions
 
+- name: Lien stable vers la version en service
+  ansible.builtin.stat:
+    path: "{{ nvm_current }}/bin/node"
+  register: nvm_current_link
+
 - name: Installation de Node.js (dernière version de la majeure)
   ansible.builtin.command: "{{ nvm_home }}/bin/nvm-node-update"
   become: true
   become_user: "{{ nvm_user }}"
-  when: nvm_node_versions.matched == 0
+  when: nvm_node_versions.matched == 0 or not nvm_current_link.stat.exists
   changed_when: true
 
 - name: Unités de la mise à jour planifiée
@@ -97,6 +119,30 @@
     - nvm-node-update.timer
   notify: Recharger systemd (nvm)
 
+# Filet de sécurité : posé seulement s'il y a des services à relancer.
+- name: Unités de relance des services Node.js
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - nvm-services-start.service
+    - nvm-services-start.timer
+  when: nvm_services | length > 0
+  notify: Recharger systemd (nvm)
+
+- name: Retrait des unités de relance sans service déclaré
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}"
+    state: absent
+  loop:
+    - nvm-services-start.timer
+    - nvm-services-start.service
+  when: nvm_services | length == 0
+  notify: Recharger systemd (nvm)
+
 - name: Application immédiate
   ansible.builtin.meta: flush_handlers
 
@@ -107,12 +153,15 @@
     state: "{{ 'started' if nvm_auto_update else 'stopped' }}"
   when: not ansible_check_mode
 
+- name: Relance planifiée des services Node.js
+  ansible.builtin.systemd_service:
+    name: nvm-services-start.timer
+    enabled: true
+    state: started
+  when: nvm_services | length > 0 and not ansible_check_mode
+
 - name: Version de Node.js en service
-  ansible.builtin.shell: . {{ nvm_dir }}/nvm.sh && node --version
-  args:
-    executable: /bin/bash
-  become: true
-  become_user: "{{ nvm_user }}"
+  ansible.builtin.command: "{{ nvm_current }}/bin/node --version"
   register: nvm_node_current
   changed_when: false
   check_mode: false
@@ -120,4 +169,6 @@
 
 - name: Node.js installé
   ansible.builtin.debug:
-    msg: "Node.js {{ nvm_node_current.stdout | default('(à la première exécution)') }}, majeure tenue par Ansible : {{ nvm_node_major }}"
+    msg: >-
+      Node.js {{ nvm_node_current.stdout | default('(à la première exécution)') }}
+      ({{ nvm_current }}/bin/node), majeure tenue par Ansible : {{ nvm_node_major }}

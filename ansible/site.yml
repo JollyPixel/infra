@@ -2,11 +2,12 @@
 # Bootstrap des instances : Ansible prend la main sur l'OS après cloud-init,
 # à partir de l'inventaire OpenTofu. Une couche par rôle, dans l'ordre :
 #   network    adresses dédiées des blocs IPv6 sur l'interface publique ;
+#   network_nat64 accès aux services sans IPv6 par un DNS64/NAT64 public ;
 #   sshd       sshd durci, clé uniquement ;
 #   console    mot de passe du compte d'administration, pour la console série ;
 #   tools      outils de base (diagnostic réseau et système, transfert, édition) ;
 #   hardening  noyau, modules, mises à jour de sécurité, audit ;
-#   auto_update mise à jour complète de l'OS le dimanche à 2 h (Paris), puis
+#   auto_update mise à jour complète de l'OS le dimanche à 5 h (Paris), puis
 #              redémarrage ;
 #   journald   journal systemd persistant et borné ;
 #   logrotate  rotation des journaux texte : taille maximale, zstd ;
@@ -16,7 +17,8 @@
 #   wireguard  tunnel d'administration ;
 #   firewall   pare-feu de l'OS (après wireguard : il connaît son interface) ;
 #   caddy      reverse proxy HTTPS, certificats et profil AppArmor ;
-#   nvm        Node.js par nvm, version majeure tenue ici.
+#   nvm        Node.js par nvm, version majeure tenue ici ; mise à jour le
+#              dimanche à 4 h 30, services Node.js arrêtés.
 # Avant tout rôle : fin de cloud-init attendue (instance neuve).
 #
 #   scripts/ansible-spoke site --check --diff
@@ -39,6 +41,7 @@
       tags: always
   roles:
     - { role: network, tags: [network] }
+    - { role: network_nat64, tags: [network_nat64] }
     - { role: sshd, tags: [sshd] }
     - { role: console, tags: [console] }
     - { role: tools, tags: [tools] }

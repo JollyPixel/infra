@@ -91,19 +91,20 @@ Avant tout rôle, deux pré-tâches marquées `always` : le rôle
 | --- | --- | --- | --- |
 | — | `cloud_init_wait` | attente de la connexion SSH (300 s) et de la fin de cloud-init | ci-dessous |
 | 1 | `network` | adresses dédiées des blocs IPv6 sur l'interface publique | [../reseau/adresses-dns.md](../reseau/adresses-dns.md) |
-| 2 | `sshd` | sshd durci, clé uniquement | [../systeme/ssh-console.md](../systeme/ssh-console.md) |
-| 3 | `console` | mot de passe du compte d'administration, pour la console série | [../systeme/ssh-console.md](../systeme/ssh-console.md#console-série) |
-| 4 | `tools` | outils de base : diagnostic réseau et système, transfert, édition | [../systeme/outils.md](../systeme/outils.md) |
-| 5 | `hardening` | noyau, modules, images mémoire, mises à jour de sécurité, audit | [../systeme/durcissement.md](../systeme/durcissement.md) |
-| 6 | `auto_update` | mise à jour complète hebdomadaire de l'OS, puis redémarrage | [../systeme/mises-a-jour.md](../systeme/mises-a-jour.md) |
-| 7 | `journald` | journal systemd persistant et borné | [../systeme/journaux.md](../systeme/journaux.md) |
-| 8 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, zstd | [../systeme/journaux.md](../systeme/journaux.md#rotation-des-journaux-texte--rôle-logrotate) |
-| 9 | `apparmor` | socle AppArmor et mode des profils de service | [../systeme/apparmor.md](../systeme/apparmor.md) |
-| 10 | `clamav` | antivirus à la demande, analyse planifiée | [../systeme/antivirus.md](../systeme/antivirus.md) |
-| 11 | `wireguard` | tunnel d'administration | [../reseau/wireguard.md](../reseau/wireguard.md) |
-| 12 | `firewall` | pare-feu nftables de l'OS (après `wireguard`, dont il connaît l'interface) | [../reseau/pare-feu.md](../reseau/pare-feu.md) |
-| 13 | `caddy` | reverse proxy HTTPS, certificats, profil AppArmor | [../services/caddy.md](../services/caddy.md) |
-| 14 | `nvm` | Node.js par nvm, sous un compte sans privilège | [../services/nodejs.md](../services/nodejs.md) |
+| 2 | `network_nat64` | accès aux services sans IPv6 par un DNS64/NAT64 public, pour les domaines listés | [../reseau/nat64.md](../reseau/nat64.md) |
+| 3 | `sshd` | sshd durci, clé uniquement | [../systeme/ssh-console.md](../systeme/ssh-console.md) |
+| 4 | `console` | mot de passe du compte d'administration, pour la console série | [../systeme/ssh-console.md](../systeme/ssh-console.md#console-série) |
+| 5 | `tools` | outils de base : diagnostic réseau et système, transfert, édition | [../systeme/outils.md](../systeme/outils.md) |
+| 6 | `hardening` | noyau, modules, limites, audit, sessions, bannières, droits, clavier, fuseau, mises à jour de sécurité | [../systeme/durcissement.md](../systeme/durcissement.md) |
+| 7 | `auto_update` | mise à jour complète de l'OS le dimanche à 05:00 (Paris), puis redémarrage | [../systeme/mises-a-jour.md](../systeme/mises-a-jour.md) |
+| 8 | `journald` | journal systemd persistant et borné | [../systeme/journaux.md](../systeme/journaux.md) |
+| 9 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, zstd | [../systeme/journaux.md](../systeme/journaux.md#rotation-des-journaux-texte--rôle-logrotate) |
+| 10 | `apparmor` | socle AppArmor et mode des profils de service | [../systeme/apparmor.md](../systeme/apparmor.md) |
+| 11 | `clamav` | antivirus à la demande, analyse planifiée | [../systeme/antivirus.md](../systeme/antivirus.md) |
+| 12 | `wireguard` | tunnel d'administration (seulement si l'instance déclare `vars.wireguard`) | [../reseau/wireguard.md](../reseau/wireguard.md) |
+| 13 | `firewall` | pare-feu nftables de l'OS (après `wireguard`, dont il connaît l'interface) | [../reseau/pare-feu.md](../reseau/pare-feu.md) |
+| 14 | `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance, profil AppArmor | [../services/caddy.md](../services/caddy.md) |
+| 15 | `nvm` | Node.js par nvm, sous un compte sans privilège ; mise à jour le dimanche à 04:30, services arrêtés | [../services/nodejs.md](../services/nodejs.md) |
 
 Chaque rôle a un tag de son nom. Le playbook s'exécute avec `become: true`.
 
@@ -149,6 +150,9 @@ l'application réussira.
   `address_role` porte un nom DNS (`fqdn`) ; `wireguard` exige
   `services.wireguard.network` ; il n'est joué que si l'instance déclare
   `vars.wireguard`.
+- Le rôle `network_nat64` termine par une requête HTTPS vers un service sans
+  IPv6 (`network_nat64_check_host`) : une panne du service NAT64 public fait
+  échouer un passage complet de `site` ([../reseau/nat64.md](../reseau/nat64.md)).
 - Un passage complet de `site` échoue si `ADMIN_CONSOLE_PASSWORD` manque ou
   compte moins de 16 caractères (rôle `console`) ; avec `--tags` sur d'autres
   rôles, ce contrôle n'est pas joué.

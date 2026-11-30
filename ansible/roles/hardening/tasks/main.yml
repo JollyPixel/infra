@@ -1,13 +1,47 @@
 ---
-# Durcissement de base de l'OS : noyau, modules, images mémoire, mises à jour
-# de sécurité, journal d'audit. sshd, AppArmor, antivirus et pare-feu ont
-# chacun leur rôle.
+# Durcissement de base de l'OS : noyau, modules, limites et images mémoire,
+# sessions, droits des fichiers sensibles, journal d'audit, heure, clavier de
+# la console, mises à jour de sécurité. sshd, mot de passe de console,
+# AppArmor, antivirus, pare-feu et journaux ont chacun leur rôle.
 - name: Paquets du durcissement
   ansible.builtin.apt:
     name: "{{ hardening_packages }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+# --- Heure et clavier -------------------------------------------------------
+
+- name: Fuseau horaire en place
+  ansible.builtin.command: timedatectl show --property=Timezone --value
+  register: hardening_timezone_current
+  changed_when: false
+  check_mode: false
+
+- name: Fuseau horaire
+  ansible.builtin.command: timedatectl set-timezone {{ hardening_timezone }}
+  when: hardening_timezone_current.stdout != hardening_timezone
+  changed_when: true
+
+- name: Synchronisation de l'heure (chrony)
+  ansible.builtin.systemd_service:
+    name: chrony.service
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Disposition du clavier de la console
+  ansible.builtin.template:
+    src: keyboard.j2
+    dest: /etc/default/keyboard
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Enregistrer la disposition du clavier
+    - Appliquer la disposition du clavier
+
+# --- Noyau ------------------------------------------------------------------
 
 - name: Paramètres du noyau
   ansible.builtin.template:
@@ -26,25 +60,34 @@
     group: root
     mode: "0644"
 
+# --- Limites et images mémoire ------------------------------------------------
+
+# Le caractère générique « * » ne s'applique pas à root : root a sa ligne.
 - name: Pas d'image mémoire des processus (limite)
   ansible.builtin.copy:
     dest: /etc/security/limits.d/80-hardening.conf
     content: |
       # Géré par Ansible (rôle hardening).
-      * hard core 0
+      *    soft core 0
+      *    hard core 0
+      root soft core 0
+      root hard core 0
     owner: root
     group: root
     mode: "0644"
 
-- name: Dossier de configuration de systemd-coredump
+- name: Dossiers de configuration de systemd
   ansible.builtin.file:
-    path: /etc/systemd/coredump.conf.d
+    path: "{{ item }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
+  loop:
+    - /etc/systemd/coredump.conf.d
+    - /etc/systemd/system.conf.d
 
-- name: Pas d'image mémoire des processus (systemd)
+- name: Pas d'image mémoire des processus (systemd-coredump)
   ansible.builtin.copy:
     dest: /etc/systemd/coredump.conf.d/80-hardening.conf
     content: |
@@ -56,21 +99,156 @@
     group: root
     mode: "0644"
 
-- name: Unités présentes sur la machine
-  ansible.builtin.command: systemctl list-unit-files --no-legend {{ hardening_masked_units | join(' ') }}
-  register: hardening_unit_files
-  changed_when: false
-  failed_when: false
-  check_mode: false
+# Limite par défaut des services, et Ctrl-Alt-Suppr répété sans effet.
+- name: Gestionnaire systemd (limites des services, Ctrl-Alt-Suppr)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system.conf.d/80-hardening.conf
+    content: |
+      # Géré par Ansible (rôle hardening).
+      [Manager]
+      DefaultLimitCORE=0
+      CtrlAltDelBurstAction=none
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recharger systemd (hardening)
 
-- name: Rapporteur de plantages arrêté et masqué
+# --- Unités inutiles ----------------------------------------------------------
+
+# Seules les unités présentes sont masquées : le module systemd échoue sur une
+# unité inconnue. Une unité déjà masquée reste visible (lien vers /dev/null).
+- name: Unités présentes sur la machine
+  ansible.builtin.find:
+    paths:
+      - /usr/lib/systemd/system
+      - /etc/systemd/system
+    patterns: "{{ hardening_masked_units }}"
+    file_type: any
+  register: hardening_unit_files
+
+- name: Unités inutiles arrêtées et masquées
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     state: stopped
     enabled: false
     masked: true
   loop: "{{ hardening_masked_units }}"
-  when: item in hardening_unit_files.stdout
+  when: item in (hardening_unit_files.files | map(attribute='path') | map('basename') | list)
+
+# Ctrl-Alt-Suppr (console graphique du fournisseur) ne redémarre plus la
+# machine. ctrl-alt-del.target est un alias : il est seulement masqué.
+- name: Ctrl-Alt-Suppr sans effet
+  ansible.builtin.systemd_service:
+    name: ctrl-alt-del.target
+    masked: true
+
+# --- Montages -----------------------------------------------------------------
+
+# /dev/shm : aucun programme n'y est exécuté. /tmp est déjà monté par systemd
+# en nosuid,nodev.
+# systemd monte /dev/shm lui-même, puis lui applique les options de fstab
+# (systemd-remount-fs) : c'est aussi ce qui sert au démarrage.
+- name: Options de montage de /dev/shm
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+/dev/shm\s'
+    line: "tmpfs /dev/shm tmpfs defaults,nosuid,nodev,noexec 0 0"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Remonter /dev/shm
+
+# --- Sessions -----------------------------------------------------------------
+
+- name: Masque et délai d'inactivité des sessions interactives
+  ansible.builtin.template:
+    src: profile.sh.j2
+    dest: /etc/profile.d/80-hardening.sh
+    owner: root
+    group: root
+    mode: "0644"
+    validate: sh -n %s
+
+- name: Bannières de connexion
+  ansible.builtin.copy:
+    dest: "{{ item }}"
+    content: "{{ hardening_banner }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - /etc/issue
+    - /etc/issue.net
+
+# --- Droits des fichiers sensibles ----------------------------------------------
+
+- name: Droits des fichiers sensibles
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: file
+    owner: root
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/passwd, mode: "0644" }
+    - { path: /etc/group, mode: "0644" }
+    - { path: /etc/shadow, group: shadow, mode: "0640" }
+    - { path: /etc/gshadow, group: shadow, mode: "0640" }
+    - { path: /etc/ssh/sshd_config, mode: "0600" }
+    - { path: /etc/crontab, mode: "0600" }
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Dossiers des tâches planifiées réservés à root
+  ansible.builtin.file:
+    path: "/etc/cron.{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop: [d, hourly, daily, weekly, monthly, yearly]
+
+- name: Comptes autorisés à utiliser crontab
+  ansible.builtin.copy:
+    dest: /etc/cron.allow
+    content: "{{ hardening_cron_allow | join('\n') }}\n"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Comptes de la machine
+  ansible.builtin.getent:
+    database: passwd
+
+# Les empreintes des mots de passe ne s'affichent jamais.
+- name: Mots de passe des comptes
+  ansible.builtin.getent:
+    database: shadow
+  no_log: true
+
+- name: Aucun compte sans mot de passe, root seul en UID 0
+  ansible.builtin.assert:
+    that:
+      - hardening_empty_passwords | length == 0
+      - hardening_uid0 == ['root']
+    fail_msg: "Comptes sans mot de passe : {{ hardening_empty_passwords }} ; comptes en UID 0 : {{ hardening_uid0 }}"
+    quiet: true
+  vars:
+    hardening_empty_passwords: >-
+      {{ ansible_facts.getent_shadow | dict2items | selectattr('value.0', 'equalto', '') | map(attribute='key') | list }}
+    hardening_uid0: >-
+      {{ ansible_facts.getent_passwd | dict2items | selectattr('value.1', 'equalto', '0') | map(attribute='key') | list }}
+
+# --- Journal d'audit et mises à jour --------------------------------------------
+
+- name: Règles du journal d'audit
+  ansible.builtin.template:
+    src: audit.rules.j2
+    dest: /etc/audit/rules.d/80-hardening.rules
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Charger les règles d'audit
 
 - name: Mises à jour de sécurité automatiques
   ansible.builtin.copy:
@@ -97,6 +275,8 @@
 - name: Application immédiate
   ansible.builtin.meta: flush_handlers
 
+# --- Contrôles ------------------------------------------------------------------
+
 # Contrôle par la valeur réelle : un paramètre absent du noyau ou remis à une
 # autre valeur par un service ne passe pas inaperçu.
 - name: Paramètres du noyau en vigueur
@@ -109,5 +289,33 @@
   ansible.builtin.assert:
     that: hardening_sysctl_current.stdout_lines == (hardening_sysctl | dictsort | map(attribute=1) | map('string') | list)
     fail_msg: "Paramètres du noyau différents de ceux du rôle : {{ hardening_sysctl_current.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Règles d'audit en vigueur
+  ansible.builtin.command: auditctl -l
+  register: hardening_audit_current
+  changed_when: false
+  check_mode: false
+
+- name: Règles d'audit chargées
+  ansible.builtin.assert:
+    that: hardening_audit_current.stdout_lines | length >= hardening_audit_rules | length
+    fail_msg: >-
+      Règles d'audit chargées : {{ hardening_audit_current.stdout_lines | length }},
+      attendues : {{ hardening_audit_rules | length }} au moins (augenrules --load).
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Options de montage de /dev/shm en vigueur
+  ansible.builtin.command: findmnt --noheadings --output OPTIONS /dev/shm
+  register: hardening_shm_options
+  changed_when: false
+  check_mode: false
+
+- name: /dev/shm sans exécution
+  ansible.builtin.assert:
+    that: "'noexec' in hardening_shm_options.stdout.split(',')"
+    fail_msg: "/dev/shm est monté sans noexec : {{ hardening_shm_options.stdout }}"
     quiet: true
   when: not ansible_check_mode

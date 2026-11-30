@@ -40,6 +40,7 @@ local.
 | Document | Contenu |
 | --- | --- |
 | [reseau/adresses-dns.md](reseau/adresses-dns.md) | IP flexibles, adresses dédiées d'un bloc IPv6, DNS dans le projet commun, rôle `network` |
+| [reseau/nat64.md](reseau/nat64.md) | rôle `network_nat64` : services sans IPv6 (dont `github.com`) par un DNS64/NAT64 public, domaines listés, ce que cela implique |
 | [reseau/pare-feu.md](reseau/pare-feu.md) | security group et rôle `firewall` : règles, adresse de destination, flux du tunnel |
 | [reseau/wireguard.md](reseau/wireguard.md) | rôle `wireguard`, ajout d'un pair, accès SSH et Ansible par le tunnel |
 
@@ -49,8 +50,8 @@ local.
 | --- | --- |
 | [systeme/ssh-console.md](systeme/ssh-console.md) | rôles `sshd` et `console` : sshd par clé, mot de passe pour la console série |
 | [systeme/outils.md](systeme/outils.md) | rôle `tools` : outils de base de diagnostic, transfert et édition |
-| [systeme/durcissement.md](systeme/durcissement.md) | rôle `hardening` : noyau, modules, images mémoire, mises à jour de sécurité, audit |
-| [systeme/mises-a-jour.md](systeme/mises-a-jour.md) | rôle `auto_update` : mise à jour complète le dimanche à 02:00 (Paris), redémarrage, calendrier des tâches planifiées |
+| [systeme/durcissement.md](systeme/durcissement.md) | rôle `hardening` : noyau, modules, limites et images mémoire, audit, sessions, bannières, droits, clavier, fuseau, mises à jour de sécurité |
+| [systeme/mises-a-jour.md](systeme/mises-a-jour.md) | rôle `auto_update` : mise à jour complète le dimanche à 05:00 (Paris), redémarrage, calendrier des tâches planifiées |
 | [systeme/journaux.md](systeme/journaux.md) | rôles `journald` et `logrotate` : journal systemd borné, rotation horaire par taille, compression zstd |
 | [systeme/apparmor.md](systeme/apparmor.md) | rôle `apparmor`, profils portés par les rôles de service, `attach_disconnected`, sortie de l'apprentissage |
 | [systeme/antivirus.md](systeme/antivirus.md) | rôle `clamav` : signatures, analyse planifiée sans démon résident, rotation du journal |
@@ -59,8 +60,8 @@ local.
 
 | Document | Contenu |
 | --- | --- |
-| [services/caddy.md](services/caddy.md) | rôle `caddy` : HTTPS seul par TLS-ALPN-01, relance après échec, profil AppArmor |
-| [services/nodejs.md](services/nodejs.md) | rôle `nvm` : version majeure tenue par Ansible, mise à jour planifiée, nettoyage des anciennes versions |
+| [services/caddy.md](services/caddy.md) | rôle `caddy` : dépôt de l'éditeur, HTTPS seul par TLS-ALPN-01, page de maintenance, relance après échec, profil AppArmor |
+| [services/nodejs.md](services/nodejs.md) | rôle `nvm` : version majeure tenue par Ansible, lien stable `/srv/node/current`, paquets de la distribution écartés, mise à jour du dimanche services arrêtés, nettoyage des anciennes versions |
 
 ## Exploitation
 

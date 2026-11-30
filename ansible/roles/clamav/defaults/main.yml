@@ -11,5 +11,8 @@ clamav_scan_paths:
   - /srv
   - /tmp
   - /var/tmp
-clamav_scan_calendar: "Sun *-*-* 03:30:00"
+# Avant la mise à jour de Node.js (04:30) et celle de l'OS suivie du
+# redémarrage (05:00) : une analyse encore en cours à 05:00 serait coupée.
+clamav_scan_calendar: "Sun *-*-* 03:00:00"
+clamav_scan_timezone: Europe/Paris
 clamav_log_file: /var/log/clamav/scan.log

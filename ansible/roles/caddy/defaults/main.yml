@@ -1,5 +1,23 @@
 ---
 # Sites : services.caddy.sites de l'inventaire.
 #   address_role : adresse dédiée du site (son nom DNS en vient) ;
-#   upstream : service vers lequel relayer (hôte:port) ; vide : page d'attente.
+#   upstream : service vers lequel relayer (hôte:port) ; vide : page de
+#     maintenance seule ;
+#   stream_close_delay : délai laissé aux connexions longues (WebSocket)
+#     quand Caddy recharge sa configuration, par exemple 5m.
 caddy_sites: "{{ (services.caddy | default({})).sites | default([]) }}"
+
+# Caddy vient du dépôt officiel de son éditeur : la distribution livre une
+# version trop ancienne. La version n'est pas fixée ici, elle suit les mises
+# à jour de l'OS ; caddy_minimum_version est le plancher exigé par la
+# configuration (stream_close_delay demande 2.7).
+caddy_repository_url: https://dl.cloudsmith.io/public/caddy/stable/deb/debian
+caddy_repository_key_url: https://dl.cloudsmith.io/public/caddy/stable/gpg.key
+caddy_repository_keyring: /etc/apt/keyrings/caddy-stable.asc
+caddy_minimum_version: "2.7"
+
+# Page de maintenance : un seul fichier HTML autonome (styles et logo dans le
+# fichier, aucune requête externe). Elle est servie, avec le code 503, quand
+# un site n'a pas d'upstream ou que son upstream ne répond pas.
+caddy_maintenance_dir: /etc/caddy/maintenance
+caddy_maintenance_retry_after: 3600

@@ -1,0 +1,41 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Mise à jour planifiée de Node.js, lancée en root par nvm-node-update.timer.
+#   1. arrêt des services qui utilisent Node.js ;
+#   2. arrêt de tout autre processus qui exécute un binaire de nvm ;
+#   3. installation de la dernière version de la majeure (compte {{ nvm_user }}).
+# Rien n'est relancé ici : les services repartent au redémarrage de la machine
+# qui suit la mise à jour de l'OS, ou à défaut par nvm-services-start.timer.
+set -euo pipefail
+NVM_DIR="{{ nvm_dir }}"
+SERVICES=({{ nvm_services | map('quote') | join(' ') }})
+
+for SERVICE in "${SERVICES[@]}"; do
+  echo "Arrêt de $SERVICE."
+  systemctl stop "$SERVICE" || echo "Arrêt de $SERVICE impossible." >&2
+done
+
+# Processus restants dont l'exécutable est un binaire de nvm.
+nvm_processes() {
+  local DIRECTORY EXE
+  for DIRECTORY in /proc/[0-9]*; do
+    EXE=$(readlink "$DIRECTORY/exe" 2>/dev/null || true)
+    case "$EXE" in "$NVM_DIR"/versions/*) basename "$DIRECTORY" ;; esac
+  done
+}
+PIDS=$(nvm_processes)
+if [ -n "$PIDS" ]; then
+  echo "Arrêt des processus Node.js restants : $(echo $PIDS)."
+  # shellcheck disable=SC2086
+  kill -TERM $PIDS 2>/dev/null || true
+  for _ in $(seq 1 30); do
+    [ -z "$(nvm_processes)" ] && break
+    sleep 1
+  done
+  PIDS=$(nvm_processes)
+  # shellcheck disable=SC2086
+  [ -z "$PIDS" ] || kill -KILL $PIDS 2>/dev/null || true
+fi
+
+runuser -u {{ nvm_user }} -- {{ nvm_home }}/bin/nvm-node-update
+echo "Node.js en service : $("{{ nvm_current }}/bin/node" --version)."

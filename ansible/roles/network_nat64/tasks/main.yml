@@ -1,0 +1,66 @@
+---
+# DNS64/NAT64 : la machine n'a pas d'IPv4. Les noms des domaines listés sont
+# résolus par un service DNS64 public, qui les rend joignables en IPv6 à
+# travers sa passerelle NAT64. Le chiffrement TLS reste de bout en bout : le
+# fournisseur relaie le trafic sans pouvoir le lire, mais il en voit la
+# destination et peut l'interrompre.
+- name: Résolveurs DNS64 fournis
+  ansible.builtin.assert:
+    that: network_nat64_dns | length > 0
+    fail_msg: network_nat64_dns est vide.
+    quiet: true
+  when: network_nat64_enabled
+
+- name: Dossier de configuration de systemd-resolved
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Résolveurs DNS64
+  ansible.builtin.template:
+    src: resolved.conf.j2
+    dest: /etc/systemd/resolved.conf.d/80-nat64.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: network_nat64_enabled
+  notify: Redémarrer systemd-resolved
+
+- name: Retrait des résolveurs DNS64
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d/80-nat64.conf
+    state: absent
+  when: not network_nat64_enabled
+  notify: Redémarrer systemd-resolved
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+# Contrôle par l'usage : un nom sans IPv6 doit maintenant avoir une adresse
+# IPv6 et répondre en HTTPS.
+- name: Résolution d'un nom sans IPv6
+  ansible.builtin.command: resolvectl query --type=AAAA {{ network_nat64_check_host }}
+  register: network_nat64_query
+  changed_when: false
+  failed_when: "':' not in network_nat64_query.stdout"
+  retries: 3
+  delay: 5
+  until: "':' in network_nat64_query.stdout"
+  check_mode: false
+  when: network_nat64_enabled and not ansible_check_mode
+
+- name: Accès HTTPS à un service sans IPv6
+  ansible.builtin.uri:
+    url: "https://{{ network_nat64_check_host }}/"
+    method: HEAD
+    timeout: 20
+    status_code: [200, 301, 302]
+  register: network_nat64_https
+  retries: 3
+  delay: 5
+  until: network_nat64_https is succeeded
+  check_mode: false
+  when: network_nat64_enabled and not ansible_check_mode

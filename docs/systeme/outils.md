@@ -29,5 +29,6 @@ désinstalle aucun : retirer un nom de la liste ne retire pas le paquet.
 **Vérifier** : `dpkg -l <paquet>` sur la machine.
 
 **Piège** : la machine n'a que de l'IPv6 ; un outil qui vise un service
-joignable seulement en IPv4 (dont `github.com`) échoue
-([../architecture.md](../architecture.md#limites-actuelles)).
+joignable seulement en IPv4 échoue, sauf si son domaine est dans
+`network_nat64_domains` (c'est le cas de `github.com`), qui le fait passer
+par un service NAT64 public ([../reseau/nat64.md](../reseau/nat64.md)).

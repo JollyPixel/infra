@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+# Assemblé avec les autres fichiers de rules.d par augenrules.
+{% for rule in hardening_audit_rules %}
+{{ rule }}
+{% endfor %}

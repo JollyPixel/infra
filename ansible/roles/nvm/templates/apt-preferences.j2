@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# Node.js est installé par nvm ({{ nvm_dir }}) : les paquets de la
+# distribution sont écartés, pour qu'aucune installation ni mise à jour de
+# l'OS ne pose un second Node.js.
+Package: {{ nvm_apt_excluded | join(' ') }}
+Pin: release *
+Pin-Priority: -1

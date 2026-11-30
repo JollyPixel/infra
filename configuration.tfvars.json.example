@@ -111,9 +111,13 @@
           "sites": [
             {
               "address_role": "WEB",
-              "upstream": ""
+              "upstream": "127.0.0.1:3000",
+              "stream_close_delay": "5m"
             }
           ]
+        },
+        "nvm": {
+          "services": []
         }
       }
     }

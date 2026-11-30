@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Relance des services Node.js après la mise à jour (filet de sécurité)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl start {{ nvm_services | join(' ') }}

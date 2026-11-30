@@ -2,7 +2,8 @@
 
 Caddy publie les sites de l'instance en HTTPS. Il obtient et renouvelle
 lui-même ses certificats Let's Encrypt (client ACME intégré), sans agent
-séparé.
+séparé. Quand un site n'a pas de service derrière lui, ou que ce service ne
+répond pas, Caddy sert une page de maintenance.
 
 ## Données
 
@@ -12,10 +13,23 @@ séparé.
 | Clé | Rôle |
 | --- | --- |
 | `address_role` | adresse dédiée du site : son nom DNS devient le nom du site, son adresse l'adresse d'écoute |
-| `upstream` | service vers lequel relayer (`hôte:port`) ; vide : page d'attente en 503 (« Service en cours d'installation. ») |
+| `upstream` | service vers lequel relayer (`hôte:port`, par exemple `127.0.0.1:3000`) ; absent ou vide : page de maintenance seule |
+| `stream_close_delay` | facultatif, durée Caddy (par exemple `5m`) : quand Caddy recharge sa configuration, les connexions longues (WebSocket) vers l'upstream restent ouvertes pendant ce délai au lieu d'être coupées aussitôt. Sans effet sans `upstream` |
 
 Le port 443 doit être ouvert par une règle `inbound_rules` TCP 443 avec le
 même `address_role`.
+
+## Variables
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `caddy_sites` | `services.caddy.sites`, sinon vide | sites |
+| `caddy_repository_url` | dépôt `stable` de l'éditeur | source APT de Caddy |
+| `caddy_repository_key_url` | clé du même dépôt | clé de signature |
+| `caddy_repository_keyring` | `/etc/apt/keyrings/caddy-stable.asc` | emplacement de la clé |
+| `caddy_minimum_version` | `2.7` | plancher de version exigé par la configuration (`stream_close_delay`) |
+| `caddy_maintenance_dir` | `/etc/caddy/maintenance` | dossier de la page de maintenance |
+| `caddy_maintenance_retry_after` | `3600` | valeur de l'en-tête `Retry-After` (secondes) |
 
 ## HTTPS seulement
 
@@ -34,17 +48,95 @@ par Caddy.
 
 ## Ce que fait le rôle
 
-1. installe le paquet `caddy` ;
-2. pose son profil AppArmor (`templates/apparmor.j2`) par `apparmor` /
+1. pose la clé et la source du **dépôt officiel de l'éditeur**
+   (`/etc/apt/keyrings/caddy-stable.asc`,
+   `/etc/apt/sources.list.d/caddy-stable.list`, signée par cette clé) : la
+   distribution livre une version trop ancienne ;
+2. installe le paquet `caddy`. La version n'est pas fixée : elle suit les
+   mises à jour de l'OS (mise à jour complète du dimanche,
+   [../systeme/mises-a-jour.md](../systeme/mises-a-jour.md)). Seul un Caddy
+   plus ancien que `caddy_minimum_version` (ou dont la version ne se lit pas)
+   est mis à niveau par le rôle ;
+3. pose la page de maintenance dans `/etc/caddy/maintenance/index.html`
+   (dossier `0750`, fichier `0640`, groupe `caddy`) ;
+4. pose son profil AppArmor (`templates/apparmor.j2`) par `apparmor` /
    `tasks_from: profile`, avant toute mise en service
    ([../systeme/apparmor.md](../systeme/apparmor.md)) ;
-3. écrit `/etc/caddy/Caddyfile` (droits 640, groupe `caddy`), contrôlé par
+5. écrit `/etc/caddy/Caddyfile` (droits 640, groupe `caddy`), contrôlé par
    `caddy validate` avant d'être posé ; Caddy est rechargé en cas de
    changement ;
-4. pose un complément de l'unité,
+6. pose un complément de l'unité,
    `/etc/systemd/system/caddy.service.d/override.conf` : relance après un
    échec, démarrage de l'OS compris ;
-5. active et démarre `caddy.service`.
+7. active et démarre `caddy.service`.
+
+### Page de maintenance
+
+La page est **un seul fichier HTML autonome**,
+`ansible/roles/caddy/files/maintenance.html` : styles dans le fichier, logo
+intégré en base64 (`data:image/png;base64,…`), aucune police, aucun script,
+aucune requête externe. Elle s'affiche donc même quand rien d'autre ne
+répond.
+
+Elle est servie avec le code **503**, dans deux cas :
+
+- le site n'a pas d'`upstream` : toute requête reçoit la page ;
+- le site a un `upstream` que Caddy ne peut pas joindre : le bloc
+  `handle_errors` intercepte les erreurs 502, 503 et 504 produites par Caddy
+  (service arrêté, connexion refusée, délai dépassé) et sert la page. Une
+  réponse d'erreur renvoyée par l'application elle-même lui est transmise
+  telle quelle.
+
+Toute requête, quel que soit son chemin, reçoit le même fichier (`rewrite`
+vers `/index.html`), avec ces en-têtes :
+
+| En-tête | Valeur |
+| --- | --- |
+| `Retry-After` | `caddy_maintenance_retry_after` (3600 s) |
+| `Cache-Control` | `no-store` : la page n'est jamais gardée en cache, le site revient dès que l'upstream répond |
+| `Content-Security-Policy` | `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
+| `Server` | retiré |
+
+La politique de sécurité de contenu n'autorise que les styles intégrés et
+les images en `data:` : toute ressource externe ajoutée à la page serait
+bloquée par le navigateur.
+
+**Fenêtre du dimanche.** Le dimanche à 04:30 (heure de Paris), la mise à jour
+de Node.js arrête les services Node.js déclarés et ne les relance pas
+([nodejs.md](nodejs.md#mise-à-jour-planifiée)) ; ils repartent au redémarrage
+qui suit la mise à jour de l'OS, à 05:00. Entre les deux, les sites dont
+l'upstream est un de ces services affichent la page de maintenance. Pendant
+le redémarrage lui-même, Caddy est arrêté : aucune page ne répond.
+
+#### Modifier la page
+
+1. éditer `ansible/roles/caddy/files/maintenance.html`, en gardant un fichier
+   autonome : styles dans la balise `<style>`, images en `data:` (par exemple
+   `base64 -w0 logo.png` pour produire la chaîne), aucun lien vers une
+   ressource externe ;
+2. l'ouvrir dans un navigateur depuis le poste pour la relire ;
+3. l'appliquer : `scripts/ansible-spoke site --diff --tags caddy`. Le fichier
+   est relu par Caddy à chaque requête : pas de rechargement nécessaire.
+
+#### Tester la page
+
+Sur un site sans `upstream`, depuis le poste :
+
+```bash
+curl -6 -si https://<nom DNS du site> | head -20    # 503, Retry-After, Cache-Control, Content-Security-Policy
+```
+
+Sur un site avec `upstream`, arrêter le service le temps du test, puis le
+relancer :
+
+```bash
+sudo systemctl stop <service>     # sur la machine
+curl -6 -si https://<nom DNS du site> | head -20    # depuis le poste : la page, en 503
+sudo systemctl start <service>    # sur la machine
+```
+
+Dans un navigateur, la console de développement ne doit signaler aucune
+ressource bloquée par la politique de sécurité de contenu.
 
 ### Relance après un échec
 
@@ -59,9 +151,11 @@ relances).
 
 Le profil `caddy` (`/usr/bin/caddy`) porte `attach_disconnected`, sans quoi
 le service ne démarre pas, même en apprentissage. Il autorise l'écoute sur
-les ports privilégiés, le réseau IPv4 et IPv6, la lecture de `/etc/caddy`,
-l'écriture dans `/var/lib/caddy`, `/var/log/caddy` et `/run/caddy`, et le
-socket de notification de systemd.
+les ports privilégiés, le réseau IPv4 et IPv6, la lecture de `/etc/caddy`
+(page de maintenance comprise) et des tables de types MIME
+(`/usr/share/mime/globs2`, `/etc/mime.types`), l'écriture dans
+`/var/lib/caddy`, `/var/log/caddy` et `/run/caddy`, et le socket de
+notification de systemd.
 
 ## Appliquer et vérifier
 
@@ -73,9 +167,11 @@ scripts/ansible-spoke site --diff --tags caddy
 Sur la machine :
 
 ```bash
+caddy version
 systemctl status caddy
 journalctl -u caddy --since today        # obtention des certificats
 sudo aa-status | grep caddy
+apt-cache policy caddy                   # origine : dépôt de l'éditeur
 ```
 
 Depuis le poste : `curl -6 -sI https://<nom DNS du site>`.
@@ -89,3 +185,9 @@ Depuis le poste : `curl -6 -sI https://<nom DNS du site>`.
   (`sources` par défaut `::/0`).
 - Ajouter un site à une instance neuve ne fonctionne qu'après le passage du
   rôle `network`, qui pose l'adresse dédiée.
+- Le dépôt de l'éditeur doit être joignable en IPv6 depuis la machine, ou
+  son domaine ajouté à `network_nat64_domains`
+  ([../reseau/nat64.md](../reseau/nat64.md)).
+- Une nouvelle version de Caddy arrive avec la mise à jour complète du
+  dimanche, pas avec les mises à jour de sécurité quotidiennes, qui ne
+  portent que sur les origines de sécurité de la distribution.

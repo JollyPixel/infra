@@ -43,8 +43,8 @@ compte d'administration, clés SSH, sshd durci, mot de passe de console.
 | Security groups | entrée refusée sauf SSH, ICMP et ports de l'inventaire | [reseau/pare-feu.md](reseau/pare-feu.md) |
 | Instances | sans VPC ; SSH par clé uniquement sur le compte d'administration, root interdit | [systeme/ssh-console.md](systeme/ssh-console.md) |
 
-Sur chaque instance, Ansible pose ensuite les adresses dédiées, sshd, la
-console série, les outils de base, le durcissement, les limites des journaux,
+Sur chaque instance, Ansible pose ensuite les adresses dédiées, l'accès aux
+services sans IPv6 par NAT64, sshd, la console série, les outils de base, le durcissement, les limites des journaux,
 AppArmor, l'antivirus, le tunnel WireGuard, le pare-feu, Caddy et Node.js
 ([deploiement/ansible.md](deploiement/ansible.md#ordre-des-rôles)).
 
@@ -60,8 +60,14 @@ Voir [poste/acces.md](poste/acces.md).
 
 ## Limites actuelles
 
-- IPv6 seul : la machine ne joint pas `github.com` ni aucun service en IPv4
-  seul.
+- IPv6 seul : la machine joint les services sans IPv6 (dont `github.com`)
+  à travers un service DNS64/NAT64 public et gratuit, sans engagement de
+  disponibilité, pour les seuls domaines de `network_nat64_domains` ; tout
+  autre service en IPv4 seul lui reste injoignable
+  ([reseau/nat64.md](reseau/nat64.md)).
+- Les services Node.js sont arrêtés chaque dimanche entre 04:30 et le
+  redémarrage qui suit 05:00 (heure de Paris) ; Caddy sert alors une page de
+  maintenance ([systeme/mises-a-jour.md](systeme/mises-a-jour.md#calendrier-des-tâches-planifiées)).
 - Pas de sauvegarde du disque de l'instance.
 - L'administration dépend du tunnel WireGuard : s'il ne monte plus, le seul
   accès restant est la console série du fournisseur.
