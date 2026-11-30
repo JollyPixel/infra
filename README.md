@@ -9,8 +9,8 @@ VPS infrastructure setup
 | `configuration.tfvars.json` | inventaire : la seule donnée de l'infrastructure (projet, domaines, clés SSH, IP, DNS, instances) ; confidentiel, local au poste, jamais versionné |
 | `configuration.tfvars.json.example` | modèle de l'inventaire |
 | `terraform/` | stack OpenTofu : projet Scaleway, clés SSH, IP flexibles, security groups, instances, cloud-init |
-| `ansible/` | stack Ansible : un rôle par couche (réseau, sshd, durcissement, AppArmor, antivirus, WireGuard, pare-feu, Caddy, Node.js) |
-| `docs/` | socle documentaire |
+| `ansible/` | stack Ansible : un rôle par couche (réseau, sshd, console série, outils, durcissement, journaux, AppArmor, antivirus, WireGuard, pare-feu, Caddy, Node.js) |
+| `docs/` | documentation par thème : poste, secrets, déploiement, réseau, système, services, exploitation |
 | `scripts/` | `tofu-spoke` (wrapper OpenTofu), `ansible-spoke` (wrapper Ansible), `kp-project-key` |
 | `.env.example` | modèle du `.env` local (jamais versionné) |
 
@@ -21,9 +21,13 @@ Les deux stacks se gèrent séparément. `terraform/` produit ce dont `ansible/`
 | Document | Contenu |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | mécanique d'ensemble et règles, pour les humains et les agents IA |
-| [docs/POSTE.md](docs/POSTE.md) | préparation du poste Windows + WSL, IPv6, commandes KeePass |
-| [docs/KEEPASS.md](docs/KEEPASS.md) | arborescence et conventions des secrets |
-| [docs/EXPLOITATION.md](docs/EXPLOITATION.md) | déploiement, state, connexion, modifications courantes |
+| [docs/README.md](docs/README.md) | sommaire de la documentation détaillée |
+| [docs/architecture.md](docs/architecture.md) | vue d'ensemble : les deux couches, chemin des données, limites |
+| [docs/poste/wsl.md](docs/poste/wsl.md) | préparation du poste Windows + WSL, IPv6, commandes KeePass |
+| [docs/poste/acces.md](docs/poste/acces.md) | tunnel WireGuard côté poste, fichier hosts, connexion SSH |
+| [docs/secrets/keepass.md](docs/secrets/keepass.md) | arborescence et conventions des secrets |
+| [docs/exploitation/state-et-reprise.md](docs/exploitation/state-et-reprise.md) | premier déploiement, state, reprise sur un autre poste |
+| [docs/exploitation/modifications.md](docs/exploitation/modifications.md) | modifications courantes |
 
 ## Utilisation
 

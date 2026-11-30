@@ -263,4 +263,25 @@ variable "scaleway_instances" {
     ]))
     error_message = "scaleway_instances : inbound_rules attend protocol TCP ou UDP et un port de 1 à 65535 ; le port 22 se règle par ssh_sources."
   }
+
+  # Un address_role qui ne désigne aucune adresse de l'instance donnerait une
+  # règle de pare-feu sans adresse de destination, donc ouverte partout.
+  validation {
+    condition = alltrue(flatten([
+      for instance in var.scaleway_instances : [
+        for rule in instance.inbound_rules : rule.address_role == null || contains(flatten([
+          for ip in var.scaleway_public_ips : ip.addresses[*].role if contains(instance.public_ip_roles, ip.role)
+        ]), rule.address_role)
+      ]
+    ]))
+    error_message = "scaleway_instances : address_role d'une règle désigne une adresse dédiée absente des IP de l'instance (scaleway_public_ips[].addresses[].role)."
+  }
+
+  # SSH public fermé : il faut un tunnel d'administration pour joindre la machine.
+  validation {
+    condition = alltrue([
+      for instance in var.scaleway_instances : length(instance.ssh_sources) > 0 || can(instance.vars.wireguard.network)
+    ])
+    error_message = "scaleway_instances : ssh_sources vide sans tunnel d'administration (vars.wireguard.network) rendrait la machine injoignable."
+  }
 }

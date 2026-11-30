@@ -36,7 +36,7 @@ et cette documentation n'en portent aucune.
 | `scripts/tofu-spoke` | wrapper : charge le `.env`, passe l'inventaire et les clés à `tofu` |
 | `scripts/ansible-spoke` | wrapper : charge le `.env`, joue un playbook sur les instances |
 | `scripts/kp-project-key` | range dans KeePass la clé API du projet créée par OpenTofu |
-| `docs/` | documentation : [poste WSL](docs/POSTE.md), [KeePass](docs/KEEPASS.md), [exploitation](docs/EXPLOITATION.md) |
+| `docs/` | documentation détaillée, rangée par thème ; sommaire : [docs/README.md](docs/README.md) |
 | `.env.example` | modèle du `.env` local |
 
 ## Mécanique
@@ -54,6 +54,15 @@ et cette documentation n'en portent aucune.
      son application IAM, sa politique et sa clé API, et pour les
      enregistrements DNS (la zone est dans le projet `default`, commun).
 4. `tofu` s'exécute dans `terraform/` avec l'inventaire en `-var-file`.
+5. `scripts/ansible-spoke <playbook>` source le même `.env`, retire les clés
+   Scaleway, vérifie que chaque machine répond sur le port 22, puis lance
+   Ansible ; l'inventaire d'Ansible est lu dans la sortie `ansible_inventory`
+   du state.
+
+Vue d'ensemble : [docs/architecture.md](docs/architecture.md). Wrappers et
+`.env` : [docs/deploiement/opentofu.md](docs/deploiement/opentofu.md),
+[docs/deploiement/ansible.md](docs/deploiement/ansible.md),
+[docs/secrets/env.md](docs/secrets/env.md).
 
 Le provider Scaleway fait primer l'environnement sur son bloc de
 configuration : ne jamais lancer `tofu` avec des `SCW_*` exportées, la mauvaise
@@ -84,20 +93,28 @@ disque, et toute donnée d'un rôle vient de l'inventaire confidentiel. **Après
 une modification de l'inventaire, `scripts/tofu-spoke apply` d'abord** (même
 sans ressource à changer) : c'est lui qui met la sortie à jour.
 
-Un rôle par couche, joués dans cet ordre par `ansible/site.yml` :
+Un rôle par couche, joués dans cet ordre par `ansible/site.yml`, après la
+pré-tâche `cloud_init_wait` (fin de cloud-init sur une instance neuve). Chaque
+rôle a un tag de son nom : `scripts/ansible-spoke site --diff --tags <rôle>`.
 
-| Rôle | Couche |
-| --- | --- |
-| `network` | adresses dédiées des blocs IPv6 sur l'interface publique |
-| `sshd` | sshd durci, clé uniquement |
-| `console` | mot de passe du compte d'administration, pour la console série du fournisseur |
-| `hardening` | noyau, modules, images mémoire, mises à jour de sécurité, audit |
-| `apparmor` | socle AppArmor et mode des profils de service (`complain` par défaut) |
-| `clamav` | antivirus : signatures à jour, analyse planifiée, sans démon résident |
-| `wireguard` | tunnel d'administration |
-| `firewall` | pare-feu nftables de l'OS |
-| `caddy` | reverse proxy HTTPS, certificats, profil AppArmor |
-| `nvm` | Node.js par nvm, sous un compte sans privilège |
+| Rôle | Couche | Détail |
+| --- | --- | --- |
+| `network` | adresses dédiées des blocs IPv6 sur l'interface publique | [réseau](docs/reseau/adresses-dns.md) |
+| `sshd` | sshd durci, clé uniquement | [SSH et console](docs/systeme/ssh-console.md) |
+| `console` | mot de passe du compte d'administration, pour la console série du fournisseur | [SSH et console](docs/systeme/ssh-console.md) |
+| `tools` | outils de base : diagnostic réseau et système, transfert, édition ; aucune version fixée, pas de compilateur | [outils](docs/systeme/outils.md) |
+| `hardening` | noyau, modules, images mémoire, mises à jour de sécurité, audit | [durcissement](docs/systeme/durcissement.md) |
+| `journald` | journal systemd persistant, compressé, borné en taille et en durée | [journaux](docs/systeme/journaux.md) |
+| `logrotate` | rotation des journaux texte : taille maximale, passage horaire, compression zstd | [journaux](docs/systeme/journaux.md) |
+| `apparmor` | socle AppArmor et mode des profils de service (`complain` par défaut) | [AppArmor](docs/systeme/apparmor.md) |
+| `clamav` | antivirus : signatures à jour, analyse planifiée, sans démon résident | [antivirus](docs/systeme/antivirus.md) |
+| `wireguard` | tunnel d'administration | [WireGuard](docs/reseau/wireguard.md) |
+| `firewall` | pare-feu nftables de l'OS | [pare-feu](docs/reseau/pare-feu.md) |
+| `caddy` | reverse proxy HTTPS, certificats, profil AppArmor | [Caddy](docs/services/caddy.md) |
+| `nvm` | Node.js par nvm, sous un compte sans privilège | [Node.js](docs/services/nodejs.md) |
+
+Fonctionnement d'Ansible (inventaire, variables d'hôte, wrapper) :
+[docs/deploiement/ansible.md](docs/deploiement/ansible.md).
 
 Conventions des rôles :
 
@@ -112,6 +129,9 @@ Conventions des rôles :
   et un rôle qui peut couper l'accès garde toujours SSH ouvert.
 - **Aucun secret dans un fichier, un argument ou un journal** : entrée
   standard et `no_log`.
+- **Un rôle de service qui écrit son propre journal texte pose sa règle de
+  rotation** dans `/etc/logrotate.d` ; les règles communes du rôle
+  `logrotate` s'y ajoutent.
 
 ## Règles
 
@@ -128,8 +148,9 @@ Conventions des rôles :
   ni `tofu output project_credentials`.
 - **Le state est local** (`terraform/terraform.tfstate`, droits 600, ignoré par
   git) et contient la clé secrète du projet. Comme l'inventaire, il n'existe
-  que sur le poste qui a déployé : voir [docs/EXPLOITATION.md](docs/EXPLOITATION.md) avant de
-  reprendre le travail depuis un autre poste.
+  que sur le poste qui a déployé : voir
+  [docs/exploitation/state-et-reprise.md](docs/exploitation/state-et-reprise.md)
+  avant de reprendre le travail depuis un autre poste.
 - **OpenTofu seulement** (>= 1.12) : le CLI HashiCorp Terraform est refusé par
   `terraform/opentofu_required.tf`.
 - **Toute évolution passe par l'inventaire** ; on ne modifie le code que pour
@@ -144,12 +165,16 @@ Conventions des rôles :
   échoue volontairement.
 - **Un `apply`, un `push` ou une modification du compte GitHub ou Scaleway se
   valide d'abord avec l'utilisateur.**
-- Commits signés par SSH, sur une branche ; pas de push direct sur `main`.
+- Commits signés par SSH. Un push sur `main` ne se fait qu'à la demande
+  explicite de l'utilisateur.
+- **Aucune mention d'outil ou de modèle d'IA** dans les messages de commit,
+  les pull requests ni la documentation (pas de « généré par… », pas de
+  co-auteur automatique).
 
 ## Points connus
 
 - **IPv6 seul.** Le poste doit avoir une connectivité IPv6 jusque dans WSL
-  ([docs/POSTE.md](docs/POSTE.md)). La machine ne joint aucun service en IPv4
+  ([docs/poste/wsl.md](docs/poste/wsl.md)). La machine ne joint aucun service en IPv4
   seul, dont `github.com`.
 - **DNS.** La zone du domaine public vit dans un projet Scaleway commun à
   plusieurs projets (`dns.project`). Ce dépôt n'y gère que ses propres
@@ -172,13 +197,25 @@ Conventions des rôles :
   le security group et le pare-feu de l'OS ferment alors le port 22 public,
   et Ansible joint la machine par son adresse dans le tunnel (`ansible_host`).
   **Activer le tunnel WireGuard sur le poste avant `scripts/ansible-spoke`** ;
-  `SSH_ACCESS` du `.env` déclare le chemin. Une machine neuve se configure
-  d'abord par son adresse publique (`ssh_sources` non vide, `SSH_ACCESS=public`).
-  Si le tunnel ne répond plus, il reste la console série du fournisseur.
+  `SSH_ACCESS` du `.env` déclare le chemin attendu (il oriente le diagnostic
+  du wrapper ; l'adresse jointe vient de l'inventaire). Une machine neuve se
+  configure d'abord par son adresse publique (`ssh_sources` non vide,
+  `SSH_ACCESS=public`). Si le tunnel ne répond plus, il reste la console
+  série du fournisseur ([docs/reseau/wireguard.md](docs/reseau/wireguard.md),
+  [docs/poste/acces.md](docs/poste/acces.md)).
 - **IP flexibles.** Elles sont commandées indépendamment des instances et
   protégées contre la suppression : remplacer une instance garde son IP.
 - **Domaines interne et externe** (`domains.intranet`, `domains.extranet`) :
-  réservés à un usage futur. En attendant, les administrateurs ajoutent à leur
-  fichier hosts les lignes de `scripts/tofu-spoke output hosts`.
+  aucune zone DNS n'est gérée pour eux. Le domaine interne ne sert qu'au FQDN
+  posé par cloud-init ; le domaine externe nomme les machines dans le fichier
+  hosts des administrateurs, à partir des lignes de
+  `scripts/tofu-spoke output hosts` ([docs/poste/acces.md](docs/poste/acces.md)).
+  `domains.technical` n'est utilisé nulle part aujourd'hui.
+- **Clés SSH d'une instance existante.** Seul cloud-init pose
+  `authorized_keys` : aucun rôle Ansible ne le gère, et une clé ajoutée à
+  l'inventaire n'atteint pas une machine déjà créée.
+- **Journaux bornés.** Le journal systemd est limité en taille et en durée ;
+  les journaux texte tournent dès qu'ils dépassent une taille maximale,
+  logrotate passant toutes les heures ([docs/systeme/journaux.md](docs/systeme/journaux.md)).
 - **Renouvellement des secrets** (clé d'organisation, jeton GitHub) : prévu à
   la livraison, pas pendant le build.

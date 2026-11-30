@@ -1,0 +1,6 @@
+---
+- name: Redémarrer journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald.service
+    state: restarted
+  when: not ansible_check_mode

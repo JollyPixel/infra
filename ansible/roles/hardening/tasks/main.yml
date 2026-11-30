@@ -56,6 +56,22 @@
     group: root
     mode: "0644"
 
+- name: Unités présentes sur la machine
+  ansible.builtin.command: systemctl list-unit-files --no-legend {{ hardening_masked_units | join(' ') }}
+  register: hardening_unit_files
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Rapporteur de plantages arrêté et masqué
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop: "{{ hardening_masked_units }}"
+  when: item in hardening_unit_files.stdout
+
 - name: Mises à jour de sécurité automatiques
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/20auto-upgrades
@@ -63,6 +79,7 @@
       // Géré par Ansible (rôle hardening).
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
     owner: root
     group: root
     mode: "0644"
@@ -75,4 +92,22 @@
   loop:
     - auditd.service
     - unattended-upgrades.service
+  when: not ansible_check_mode
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+# Contrôle par la valeur réelle : un paramètre absent du noyau ou remis à une
+# autre valeur par un service ne passe pas inaperçu.
+- name: Paramètres du noyau en vigueur
+  ansible.builtin.command: sysctl -n {{ hardening_sysctl | dictsort | map(attribute=0) | join(' ') }}
+  register: hardening_sysctl_current
+  changed_when: false
+  check_mode: false
+
+- name: Paramètres du noyau conformes
+  ansible.builtin.assert:
+    that: hardening_sysctl_current.stdout_lines == (hardening_sysctl | dictsort | map(attribute=1) | map('string') | list)
+    fail_msg: "Paramètres du noyau différents de ceux du rôle : {{ hardening_sysctl_current.stdout_lines }}"
+    quiet: true
   when: not ansible_check_mode

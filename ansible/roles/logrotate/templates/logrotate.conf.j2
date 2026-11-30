@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# Règles communes ; chaque fichier de /etc/logrotate.d peut les préciser.
+{{ logrotate_frequency }}
+su root adm
+rotate {{ logrotate_rotate }}
+create
+
+# Un journal qui dépasse cette taille tourne au prochain passage, sans
+# attendre l'échéance.
+maxsize {{ logrotate_max_size }}
+
+# Toutes les archives sont compressées par zstd, sauf celles d'un fichier qui
+# écrit `nocompress` ; `delaycompress` garde la plus récente en clair.
+compress
+compresscmd /usr/bin/zstd
+compressoptions -{{ logrotate_zstd_level }} -T1
+compressext .zst
+uncompresscmd /usr/bin/unzstd
+
+include /etc/logrotate.d

@@ -4,7 +4,10 @@
 #   network    adresses dédiées des blocs IPv6 sur l'interface publique ;
 #   sshd       sshd durci, clé uniquement ;
 #   console    mot de passe du compte d'administration, pour la console série ;
+#   tools      outils de base (diagnostic réseau et système, transfert, édition) ;
 #   hardening  noyau, modules, mises à jour de sécurité, audit ;
+#   journald   journal systemd persistant et borné ;
+#   logrotate  rotation des journaux texte : taille maximale, zstd ;
 #   apparmor   socle AppArmor et mode des profils (apprentissage par défaut) ;
 #              chaque rôle de service pose ensuite son propre profil ;
 #   clamav     antivirus : signatures à jour, analyse planifiée ;
@@ -36,10 +39,13 @@
     - { role: network, tags: [network] }
     - { role: sshd, tags: [sshd] }
     - { role: console, tags: [console] }
+    - { role: tools, tags: [tools] }
     - { role: hardening, tags: [hardening] }
+    - { role: journald, tags: [journald] }
+    - { role: logrotate, tags: [logrotate] }
     - { role: apparmor, tags: [apparmor] }
     - { role: clamav, tags: [clamav] }
-    - { role: wireguard, tags: [wireguard] }
+    - { role: wireguard, tags: [wireguard], when: services.wireguard is defined }
     - { role: firewall, tags: [firewall] }
     - { role: caddy, tags: [caddy] }
     - { role: nvm, tags: [nvm] }

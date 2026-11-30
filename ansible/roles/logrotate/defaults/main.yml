@@ -1,0 +1,13 @@
+---
+# Rotation des journaux texte : règles communes à tous les fichiers de
+# /etc/logrotate.d (ceux de la distribution comme ceux des rôles de service).
+logrotate_frequency: weekly
+logrotate_rotate: 8
+
+# Taille au-delà de laquelle un journal tourne sans attendre l'échéance.
+# logrotate passe toutes les heures : un emballement est coupé dans l'heure.
+logrotate_max_size: 50M
+logrotate_calendar: hourly
+
+# Compression des archives : zstd, niveau 10, sur un seul cœur.
+logrotate_zstd_level: 10

@@ -1,0 +1,69 @@
+# Documentation
+
+Le point d'entrée est [AGENTS.md](../AGENTS.md) : mécanique d'ensemble,
+règles et tableau des rôles. Les documents ci-dessous en donnent le détail.
+Aucun ne contient de valeur réelle de l'infrastructure : les espaces réservés
+`<instance>`, `<domaine public>`, `<compte d'administration>`,
+`<réseau du tunnel>`… désignent des valeurs qui ne sont que dans l'inventaire
+local.
+
+## Vue d'ensemble
+
+| Document | Contenu |
+| --- | --- |
+| [architecture.md](architecture.md) | les deux couches, chemin des données, ce qui est déployé, accès, limites actuelles |
+
+## Poste de travail
+
+| Document | Contenu |
+| --- | --- |
+| [poste/wsl.md](poste/wsl.md) | préparation du poste Windows + WSL : outils, IPv6 en réseau miroir, commandes KeePass, clé SSH, Git, mise en route du dépôt |
+| [poste/acces.md](poste/acces.md) | joindre une machine : tunnel WireGuard côté poste, fichier hosts pour le domaine externe, connexion SSH, `SSH_ACCESS`, accès de secours |
+
+## Secrets
+
+| Document | Contenu |
+| --- | --- |
+| [secrets/keepass.md](secrets/keepass.md) | arborescence et conventions de KeePass, deux clés Scaleway, `scripts/kp-project-key`, renouvellements |
+| [secrets/env.md](secrets/env.md) | variables du `.env`, bloc `kp-env`, ce que chaque wrapper garde ou retire |
+
+## Déploiement
+
+| Document | Contenu |
+| --- | --- |
+| [deploiement/opentofu.md](deploiement/opentofu.md) | ressources Scaleway, security group, cloud-init, deux identités, sorties, `scripts/tofu-spoke` |
+| [deploiement/inventaire.md](deploiement/inventaire.md) | référence de `configuration.tfvars.json` : chaque clé, défauts, contrôles, `vars` transmises à Ansible |
+| [deploiement/ansible.md](deploiement/ansible.md) | inventaire dynamique, variables d'hôte, `scripts/ansible-spoke`, ordre des rôles, conventions, `cloud_init_wait` |
+
+## Réseau
+
+| Document | Contenu |
+| --- | --- |
+| [reseau/adresses-dns.md](reseau/adresses-dns.md) | IP flexibles, adresses dédiées d'un bloc IPv6, DNS dans le projet commun, rôle `network` |
+| [reseau/pare-feu.md](reseau/pare-feu.md) | security group et rôle `firewall` : règles, adresse de destination, flux du tunnel |
+| [reseau/wireguard.md](reseau/wireguard.md) | rôle `wireguard`, ajout d'un pair, accès SSH et Ansible par le tunnel |
+
+## Système
+
+| Document | Contenu |
+| --- | --- |
+| [systeme/ssh-console.md](systeme/ssh-console.md) | rôles `sshd` et `console` : sshd par clé, mot de passe pour la console série |
+| [systeme/outils.md](systeme/outils.md) | rôle `tools` : outils de base de diagnostic, transfert et édition |
+| [systeme/durcissement.md](systeme/durcissement.md) | rôle `hardening` : noyau, modules, images mémoire, mises à jour de sécurité, audit |
+| [systeme/journaux.md](systeme/journaux.md) | rôles `journald` et `logrotate` : journal systemd borné, rotation horaire par taille, compression zstd |
+| [systeme/apparmor.md](systeme/apparmor.md) | rôle `apparmor`, profils portés par les rôles de service, `attach_disconnected`, sortie de l'apprentissage |
+| [systeme/antivirus.md](systeme/antivirus.md) | rôle `clamav` : signatures, analyse planifiée sans démon résident, rotation du journal |
+
+## Services
+
+| Document | Contenu |
+| --- | --- |
+| [services/caddy.md](services/caddy.md) | rôle `caddy` : HTTPS seul par TLS-ALPN-01, relance après échec, profil AppArmor |
+| [services/nodejs.md](services/nodejs.md) | rôle `nvm` : version majeure tenue par Ansible, mise à jour planifiée, nettoyage des anciennes versions |
+
+## Exploitation
+
+| Document | Contenu |
+| --- | --- |
+| [exploitation/state-et-reprise.md](exploitation/state-et-reprise.md) | premier déploiement, inventaire et state locaux, reprise sur un autre poste, contrôles avant commit |
+| [exploitation/modifications.md](exploitation/modifications.md) | modifications courantes, dans l'inventaire et hors inventaire |

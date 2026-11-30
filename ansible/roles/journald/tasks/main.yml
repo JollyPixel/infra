@@ -1,0 +1,17 @@
+---
+- name: Dossier de configuration de journald
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Limites du journal systemd
+  ansible.builtin.template:
+    src: journald.conf.j2
+    dest: /etc/systemd/journald.conf.d/80-limits.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer journald

@@ -4,6 +4,10 @@ Tous les secrets du projet sont dans une base KeePass (KDBX 4), ouverte par un
 mot de passe maître **et** un fichier clé. Aucun n'est dans ce dépôt ni dans
 le `.env`. Ce document ne contient aucune valeur.
 
+Les commandes `kp-*` du poste sont décrites dans
+[../poste/wsl.md](../poste/wsl.md#commandes-keepass-du-poste) ; la façon dont
+le `.env` lit ces entrées est dans [env.md](env.md).
+
 ## Arborescence
 
 Tout ce qui concerne l'organisation GitHub JollyPixel est sous le groupe racine
@@ -23,6 +27,9 @@ Tout ce qui concerne l'organisation GitHub JollyPixel est sous le groupe racine
 | `JOLLYPIXEL/GIT/github` | login GitHub | jeton fine-grained limité au dépôt `infra` | `GITHUB_TOKEN` |
 | `SSH/p384` (hors groupe) | login | phrase de passe de la clé SSH personnelle ; attribut `path` | `SSH_KEY_PASSPHRASE`, `SSH_KEY_PATH` |
 
+Le mot de passe de console (`OS/admin`) doit compter au moins 16 caractères :
+le rôle Ansible `console` refuse une valeur plus courte.
+
 ## Conventions
 
 - **Une entrée = une valeur**, dans `Password`. `UserName` porte un libellé,
@@ -37,11 +44,13 @@ Tout ce qui concerne l'organisation GitHub JollyPixel est sous le groupe racine
 
 | Clé | Nature | Droits | Sert à |
 | --- | --- | --- | --- |
-| Projet (`DEV/VPS`) | application IAM `<projet>.opentofu`, créée par OpenTofu | jeux de permissions de `project.iam.permission_sets`, limités au projet | clés SSH, IP, security groups, instances ; Ansible |
-| Organisation (`ORG/TIER0`) | clé personnelle d'un administrateur de l'organisation | ceux de son titulaire | créer le projet, l'application IAM, sa politique et sa clé |
+| Projet (`DEV/VPS`) | application IAM `<projet>.opentofu`, créée par OpenTofu | jeux de permissions de `project.iam.permission_sets`, limités au projet | clés SSH, IP, security groups, instances |
+| Organisation (`ORG/TIER0`) | clé personnelle d'un administrateur de l'organisation | ceux de son titulaire | créer le projet, l'application IAM, sa politique et sa clé ; enregistrements DNS dans le projet DNS commun |
 
 La clé du projet est produite par OpenTofu : elle ne se saisit jamais à la
 main. `scripts/kp-project-key` la lit dans le state et la range dans KeePass.
+Ansible n'utilise aucune clé Scaleway : `scripts/ansible-spoke` les retire de
+l'environnement.
 
 ## Gestes
 
@@ -58,6 +67,22 @@ kp edit -p JOLLYPIXEL/<GROUPE>/<entrée>      # remplacer une valeur
 Ne jamais passer une valeur en argument de commande, ni l'afficher pour la
 vérifier : comparer par égalité ou par un appel d'API qui l'utilise.
 
+## Ranger la clé du projet : `scripts/kp-project-key`
+
+Le script :
+
+1. retrouve la base et son fichier clé dans le `.env` du dépôt de préparation
+   du poste, et le mot de passe maître dans le trousseau du noyau (base
+   verrouillée : il s'arrête et demande `kp-unlock`) ;
+2. lit `KP_SPOKE` dans le `.env` de ce dépôt, sans évaluer le reste du fichier ;
+3. lit la sortie sensible `project_credentials` du state local ;
+4. sauvegarde la base (`<base>.bak-<date>-<heure>`) ;
+5. crée ou met à jour `${KP_SPOKE}/SCW/access`, `secret` et `project`, valeurs
+   passées par l'entrée standard de `keepassxc-cli`, jamais affichées.
+
+Le nom de l'application IAM, écrit dans `UserName`, est recalculé depuis
+l'inventaire (`project.name`, sinon `<client>-<environment>-<application>`).
+
 ## Renouveler la clé du projet
 
 ```bash
@@ -71,4 +96,11 @@ scripts/tofu-spoke plan        # doit répondre « No changes »
 Créer la nouvelle valeur dans la console (Scaleway : IAM > Clés API ; GitHub :
 Settings > Developer settings > Fine-grained tokens, limité au dépôt `infra`,
 à faire approuver par l'organisation), la ranger avec `kp edit -p`, vérifier
-par un `plan`, puis révoquer l'ancienne.
+par un `plan`, puis révoquer l'ancienne. Ce renouvellement est prévu à la
+livraison, pas pendant le build.
+
+## Changer le mot de passe de console
+
+Remplacer la valeur de `JOLLYPIXEL/DEV/VPS/OS/admin` (`kp edit -p`), puis
+`scripts/ansible-spoke site --tags console`
+([../systeme/ssh-console.md](../systeme/ssh-console.md#console-série)).

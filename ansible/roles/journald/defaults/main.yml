@@ -1,0 +1,7 @@
+---
+# Journal systemd : persistant, compressé, et borné en taille comme en durée.
+# Sans ces limites, il peut occuper jusqu'à un dixième du disque.
+journald_system_max_use: 500M
+journald_system_keep_free: 2G
+journald_system_max_file_size: 50M
+journald_max_retention: 3month

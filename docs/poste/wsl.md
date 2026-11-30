@@ -2,8 +2,11 @@
 
 Ce qu'un poste doit avoir pour déployer cette infrastructure. La préparation
 complète d'un poste Windows + WSL2 Debian (paquets, clés SSH, KeePass, signature
-Git) est décrite et outillée dans un dépôt séparé, `guismojames/wsl` : ce
+Git) est décrite et outillée dans un dépôt séparé, propre au poste : ce
 document n'en reprend que ce que ce dépôt-ci utilise.
+
+L'accès aux machines depuis le poste (tunnel WireGuard, fichier hosts,
+connexion SSH) est décrit dans [acces.md](acces.md).
 
 ## Outils
 
@@ -15,7 +18,9 @@ document n'en reprend que ce que ce dépôt-ci utilise.
 | `keyctl` (paquet `keyutils`) | — | garde le mot de passe maître en mémoire |
 | `keychain` | 2.8 | agent SSH partagé entre les shells |
 | Ansible (`ansible-core`, `ansible-lint`) | 2.22 | configuration des machines ; installé par `pipx install --include-deps ansible` |
-| `jq`, `git`, `curl` | — | wrapper et contrôles |
+| `jq`, `git`, `curl` | — | wrappers et contrôles |
+| `openssl` | — | empreinte du mot de passe de console (`scripts/tofu-spoke`) |
+| Client WireGuard | — | tunnel d'administration ([acces.md](acces.md)) |
 
 ```bash
 sudo apt-get install -y git keepassxc keyutils keychain jq curl
@@ -75,6 +80,12 @@ dans le `.env` de ce dépôt-là, qui ne contient aucun secret.
 `kp-unlock` est le seul geste réservé à l'utilisateur : le mot de passe maître
 ne se transmet ni à un script ni à un agent.
 
+`scripts/kp-project-key` s'appuie sur ces commandes : il retrouve le `.env` du
+dépôt de préparation du poste en suivant le lien `~/.local/bin/kp-env`, y lit
+`KP_DB` et `KP_KEYFILE`, et lit le mot de passe maître dans le trousseau du
+noyau (clé `kp:<nom du fichier de la base>`), posé par `kp-unlock`. L'arborescence
+des secrets est décrite dans [../secrets/keepass.md](../secrets/keepass.md).
+
 ## Clé SSH
 
 Il n'y a pas de clé SSH propre au projet : chaque administrateur utilise sa clé
@@ -83,11 +94,19 @@ l'inventaire `configuration.tfvars.json`. Sur le poste, la clé privée est chif
 phrase de passe est dans KeePass (entrée `SSH/p384`, attribut `path` = chemin
 de la clé) ; `kp-unlock` la charge dans l'agent.
 
+Ansible se connecte avec cette seule clé (`SSH_KEY_PATH` du `.env`, option
+`IdentitiesOnly`) : sshd n'accepte que trois essais, et un agent qui porte
+plusieurs clés les épuiserait avant la bonne.
+
 ## Git
 
 Commits et tags signés par SSH avec cette même clé (`gpg.format ssh`,
 `commit.gpgsign true`), adresse `noreply` de GitHub comme courriel : le dépôt
 est public. Remote en SSH : `git@github.com:JollyPixel/infra.git`.
+
+Le `.env` exporte aussi `GIT_AUTHOR_*` et `GIT_COMMITTER_*` à partir de `MAIL`
+et `USER_ID` ; ils ne valent que dans un shell qui a chargé le `.env`
+([../secrets/env.md](../secrets/env.md)).
 
 ## Mise en route du dépôt
 
@@ -101,4 +120,10 @@ kp-unlock
 scripts/tofu-spoke init
 ```
 
-Puis lire [EXPLOITATION.md](EXPLOITATION.md) : le state n'est pas dans le dépôt.
+Puis lire [../exploitation/state-et-reprise.md](../exploitation/state-et-reprise.md) :
+le state n'est pas dans le dépôt.
+
+Le dépôt peut être cloné sous `/mnt/c` : ce dossier est accessible en
+écriture à tous du point de vue de WSL, et Ansible y ignore tout
+`ansible.cfg`. C'est pourquoi `scripts/ansible-spoke` configure Ansible par des
+variables d'environnement ([../deploiement/ansible.md](../deploiement/ansible.md)).

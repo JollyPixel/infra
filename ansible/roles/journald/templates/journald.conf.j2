@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+[Journal]
+Storage=persistent
+Compress=yes
+SystemMaxUse={{ journald_system_max_use }}
+SystemKeepFree={{ journald_system_keep_free }}
+SystemMaxFileSize={{ journald_system_max_file_size }}
+MaxRetentionSec={{ journald_max_retention }}

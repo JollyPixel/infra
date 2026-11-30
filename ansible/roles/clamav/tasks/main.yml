@@ -13,6 +13,16 @@
     state: started
   when: not ansible_check_mode
 
+# Le journal de l'analyse appartient à ce rôle : sa rotation aussi. Les règles
+# communes (taille maximale, compression) viennent du rôle logrotate.
+- name: Rotation du journal de l'analyse
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/clamav-scan
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Unités de l'analyse planifiée
   ansible.builtin.template:
     src: "{{ item }}.j2"

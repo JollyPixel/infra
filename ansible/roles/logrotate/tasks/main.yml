@@ -1,0 +1,46 @@
+---
+# Rotation des journaux texte. Un rôle de service qui écrit son propre
+# journal pose son fichier dans /etc/logrotate.d ; les règles communes
+# (taille maximale, compression zstd) s'y appliquent d'elles-mêmes.
+- name: Paquets de la rotation
+  ansible.builtin.apt:
+    name:
+      - logrotate
+      - zstd
+    state: present
+
+- name: Règles communes de rotation
+  ansible.builtin.template:
+    src: logrotate.conf.j2
+    dest: /etc/logrotate.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: logrotate --debug %s
+
+- name: Dossier des compléments du minuteur
+  ansible.builtin.file:
+    path: /etc/systemd/system/logrotate.timer.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Passage de logrotate toutes les heures
+  ansible.builtin.template:
+    src: timer-override.conf.j2
+    dest: /etc/systemd/system/logrotate.timer.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recharger systemd (logrotate)
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+- name: Minuteur de logrotate
+  ansible.builtin.systemd_service:
+    name: logrotate.timer
+    enabled: true
+    state: started
+  when: not ansible_check_mode

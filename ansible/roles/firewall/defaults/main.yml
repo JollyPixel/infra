@@ -9,8 +9,7 @@ firewall_rules: "{{ firewall_inbound_rules | default([]) }}"
 # administrateurs, et flux qui y sont acceptés. Le reste y est refusé comme
 # ailleurs. Un flux peut être ouvert avant que le service existe : rien
 # n'écoute, rien ne répond.
-firewall_tunnel_interfaces:
-  - "{{ wireguard_interface | default('wg0') }}"
+firewall_tunnel_interfaces: "{{ [wireguard_interface | default('wg0')] if (services.wireguard is defined) else [] }}"
 
 # Flux de la cible : remplaçables par services.wireguard.flows de l'inventaire.
 firewall_tunnel_flows_default:

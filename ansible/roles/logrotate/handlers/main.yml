@@ -1,0 +1,11 @@
+---
+- name: Recharger systemd (logrotate)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Relancer le minuteur de logrotate
+  ansible.builtin.systemd_service:
+    name: logrotate.timer
+    state: restarted
+  listen: Recharger systemd (logrotate)
+  when: not ansible_check_mode

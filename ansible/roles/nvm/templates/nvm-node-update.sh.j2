@@ -1,10 +1,19 @@
 #!/bin/bash
 # {{ ansible_managed }}
-# Installe la dernière version de Node.js {{ nvm_node_major }} et en fait la
-# version par défaut. Sans effet si elle est déjà en place.
+# Installe la dernière version de Node.js {{ nvm_node_major }}, en fait la
+# version par défaut, puis retire toute autre version (ancienne majeure
+# comprise) et le cache des téléchargements : sans cela chaque mise à jour laisserait
+# plusieurs centaines de Mo sur le disque. Sans effet si tout est en place.
 set -euo pipefail
 export NVM_DIR="{{ nvm_dir }}"
 # shellcheck disable=SC1091
 . "$NVM_DIR/nvm.sh"
 nvm install {{ nvm_node_major }}
 nvm alias default {{ nvm_node_major }}
+CURRENT=$(nvm version {{ nvm_node_major }})
+for DIRECTORY in "$NVM_DIR"/versions/node/v*; do
+  [ -d "$DIRECTORY" ] || continue
+  VERSION=$(basename "$DIRECTORY")
+  [ "$VERSION" = "$CURRENT" ] || nvm uninstall "$VERSION"
+done
+nvm cache clear >/dev/null

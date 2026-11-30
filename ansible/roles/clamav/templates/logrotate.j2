@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+{{ clamav_log_file }} {
+    monthly
+    rotate 6
+    missingok
+    notifempty
+    compress
+    create 640 root adm
+}
