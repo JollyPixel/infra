@@ -50,6 +50,7 @@ local.
 | [systeme/ssh-console.md](systeme/ssh-console.md) | rôles `sshd` et `console` : sshd par clé, mot de passe pour la console série |
 | [systeme/outils.md](systeme/outils.md) | rôle `tools` : outils de base de diagnostic, transfert et édition |
 | [systeme/durcissement.md](systeme/durcissement.md) | rôle `hardening` : noyau, modules, images mémoire, mises à jour de sécurité, audit |
+| [systeme/mises-a-jour.md](systeme/mises-a-jour.md) | rôle `auto_update` : mise à jour complète le dimanche à 02:00 (Paris), redémarrage, calendrier des tâches planifiées |
 | [systeme/journaux.md](systeme/journaux.md) | rôles `journald` et `logrotate` : journal systemd borné, rotation horaire par taille, compression zstd |
 | [systeme/apparmor.md](systeme/apparmor.md) | rôle `apparmor`, profils portés par les rôles de service, `attach_disconnected`, sortie de l'apprentissage |
 | [systeme/antivirus.md](systeme/antivirus.md) | rôle `clamav` : signatures, analyse planifiée sans démon résident, rotation du journal |

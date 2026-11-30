@@ -1,0 +1,57 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Mise à jour complète des paquets de l'OS, sans question, en gardant les
+# fichiers de configuration existants, puis redémarrage selon
+# auto_update_reboot ({{ auto_update_reboot }}). Lancé par auto-update.timer ;
+# la sortie va dans le journal systemd (journalctl -u auto-update).
+# Toute erreur arrête le script avant le redémarrage : l'unité passe en échec.
+#
+# ATTENTION : lancé à la main, ce script redémarre la machine.
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+export UCF_FORCE_CONFFOLD=1
+export NEEDRESTART_MODE="${NEEDRESTART_MODE:-a}"
+
+APT_OPTIONS=(
+  -y -q
+  -o "DPkg::Lock::Timeout={{ auto_update_lock_timeout }}"
+  -o "Dpkg::Options::=--force-confdef"
+  -o "Dpkg::Options::=--force-confold"
+)
+
+echo "Début de la mise à jour complète de l'OS."
+
+# Une installation interrompue (coupure, délai dépassé) bloque apt-get :
+# on la termine d'abord.
+if [ -n "$(dpkg --audit)" ]; then
+  echo "Installation interrompue détectée : reprise par dpkg --configure -a."
+  dpkg --force-confdef --force-confold --configure -a
+fi
+
+apt-get "${APT_OPTIONS[@]}" update
+apt-get "${APT_OPTIONS[@]}" dist-upgrade
+{% if auto_update_autoremove %}
+apt-get "${APT_OPTIONS[@]}" autoremove --purge
+{% endif %}
+
+echo "Mise à jour terminée."
+
+{% if auto_update_reboot == 'never' %}
+if [ -f /run/reboot-required ]; then
+  echo "Redémarrage requis par : $(tr '\n' ' ' 2>/dev/null </run/reboot-required.pkgs || true)"
+fi
+echo "Pas de redémarrage (auto_update_reboot = never)."
+{% else %}
+{% if auto_update_reboot == 'if-required' %}
+if [ ! -f /run/reboot-required ]; then
+  echo "Aucun redémarrage requis."
+  exit 0
+fi
+{% endif %}
+if [ -f /run/reboot-required.pkgs ]; then
+  echo "Redémarrage requis par : $(tr '\n' ' ' </run/reboot-required.pkgs)"
+fi
+echo "Redémarrage dans {{ auto_update_reboot_delay }} minute(s)."
+shutdown --reboot "+{{ auto_update_reboot_delay }}" "Redémarrage après la mise à jour hebdomadaire de l'OS."
+{% endif %}

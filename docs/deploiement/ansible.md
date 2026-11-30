@@ -95,14 +95,15 @@ Avant tout rôle, deux pré-tâches marquées `always` : le rôle
 | 3 | `console` | mot de passe du compte d'administration, pour la console série | [../systeme/ssh-console.md](../systeme/ssh-console.md#console-série) |
 | 4 | `tools` | outils de base : diagnostic réseau et système, transfert, édition | [../systeme/outils.md](../systeme/outils.md) |
 | 5 | `hardening` | noyau, modules, images mémoire, mises à jour de sécurité, audit | [../systeme/durcissement.md](../systeme/durcissement.md) |
-| 6 | `journald` | journal systemd persistant et borné | [../systeme/journaux.md](../systeme/journaux.md) |
-| 7 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, zstd | [../systeme/journaux.md](../systeme/journaux.md#rotation-des-journaux-texte--rôle-logrotate) |
-| 8 | `apparmor` | socle AppArmor et mode des profils de service | [../systeme/apparmor.md](../systeme/apparmor.md) |
-| 9 | `clamav` | antivirus à la demande, analyse planifiée | [../systeme/antivirus.md](../systeme/antivirus.md) |
-| 10 | `wireguard` | tunnel d'administration | [../reseau/wireguard.md](../reseau/wireguard.md) |
-| 11 | `firewall` | pare-feu nftables de l'OS (après `wireguard`, dont il connaît l'interface) | [../reseau/pare-feu.md](../reseau/pare-feu.md) |
-| 12 | `caddy` | reverse proxy HTTPS, certificats, profil AppArmor | [../services/caddy.md](../services/caddy.md) |
-| 13 | `nvm` | Node.js par nvm, sous un compte sans privilège | [../services/nodejs.md](../services/nodejs.md) |
+| 6 | `auto_update` | mise à jour complète hebdomadaire de l'OS, puis redémarrage | [../systeme/mises-a-jour.md](../systeme/mises-a-jour.md) |
+| 7 | `journald` | journal systemd persistant et borné | [../systeme/journaux.md](../systeme/journaux.md) |
+| 8 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, zstd | [../systeme/journaux.md](../systeme/journaux.md#rotation-des-journaux-texte--rôle-logrotate) |
+| 9 | `apparmor` | socle AppArmor et mode des profils de service | [../systeme/apparmor.md](../systeme/apparmor.md) |
+| 10 | `clamav` | antivirus à la demande, analyse planifiée | [../systeme/antivirus.md](../systeme/antivirus.md) |
+| 11 | `wireguard` | tunnel d'administration | [../reseau/wireguard.md](../reseau/wireguard.md) |
+| 12 | `firewall` | pare-feu nftables de l'OS (après `wireguard`, dont il connaît l'interface) | [../reseau/pare-feu.md](../reseau/pare-feu.md) |
+| 13 | `caddy` | reverse proxy HTTPS, certificats, profil AppArmor | [../services/caddy.md](../services/caddy.md) |
+| 14 | `nvm` | Node.js par nvm, sous un compte sans privilège | [../services/nodejs.md](../services/nodejs.md) |
 
 Chaque rôle a un tag de son nom. Le playbook s'exécute avec `become: true`.
 

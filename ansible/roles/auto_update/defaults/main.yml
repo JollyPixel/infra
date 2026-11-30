@@ -1,0 +1,41 @@
+---
+# Mise à jour complète de l'OS chaque semaine, suivie d'un redémarrage. Les
+# mises à jour de sécurité quotidiennes (unattended-upgrades, rôle hardening)
+# restent en place : ce rôle les complète par tous les autres paquets, puis
+# fait démarrer la machine sur le noyau et les bibliothèques à jour.
+auto_update_enabled: true
+
+# Échéance de la tâche planifiée, au format OnCalendar de systemd, SANS le
+# fuseau : celui-ci est ajouté depuis auto_update_timezone, pour que l'heure
+# ne dépende pas du fuseau de la machine.
+auto_update_calendar: "Sun *-*-* 02:00:00"
+auto_update_timezone: Europe/Paris
+
+# Échéance manquée (machine arrêtée à l'heure dite) : false, elle est perdue
+# jusqu'à la semaine suivante ; true, elle est rattrapée au démarrage, ce qui
+# provoque une mise à jour et un redémarrage juste après le démarrage.
+auto_update_persistent: false
+
+# Redémarrage après une mise à jour réussie :
+#   always       systématique (défaut : « mise à jour puis redémarrage ») ;
+#   if-required  seulement si un paquet le demande (/run/reboot-required) ;
+#   never        jamais.
+# Une mise à jour en échec ne redémarre jamais la machine.
+auto_update_reboot: always
+# Délai, en minutes, entre l'annonce du redémarrage aux sessions ouvertes
+# et le redémarrage (0 : immédiat).
+auto_update_reboot_delay: 2
+
+# Retrait des paquets devenus inutiles, dont les anciens noyaux (apt garde
+# toujours le noyau en service et le précédent).
+auto_update_autoremove: true
+
+# Attente du verrou de dpkg si une autre opération APT est en cours
+# (unattended-upgrades, apt-daily), en secondes.
+auto_update_lock_timeout: 1800
+# Durée maximale de la mise à jour : au-delà, systemd l'interrompt et
+# l'unité passe en échec, sans redémarrage. Un dpkg interrompu est repris au
+# passage suivant.
+auto_update_timeout: 2h
+
+auto_update_script: /usr/local/sbin/auto-update

@@ -6,6 +6,8 @@
 #   console    mot de passe du compte d'administration, pour la console série ;
 #   tools      outils de base (diagnostic réseau et système, transfert, édition) ;
 #   hardening  noyau, modules, mises à jour de sécurité, audit ;
+#   auto_update mise à jour complète de l'OS le dimanche à 2 h (Paris), puis
+#              redémarrage ;
 #   journald   journal systemd persistant et borné ;
 #   logrotate  rotation des journaux texte : taille maximale, zstd ;
 #   apparmor   socle AppArmor et mode des profils (apprentissage par défaut) ;
@@ -41,6 +43,7 @@
     - { role: console, tags: [console] }
     - { role: tools, tags: [tools] }
     - { role: hardening, tags: [hardening] }
+    - { role: auto_update, tags: [auto_update] }
     - { role: journald, tags: [journald] }
     - { role: logrotate, tags: [logrotate] }
     - { role: apparmor, tags: [apparmor] }

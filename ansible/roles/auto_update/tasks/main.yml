@@ -1,0 +1,62 @@
+---
+# Mise à jour complète de l'OS chaque semaine, puis redémarrage, par une
+# unité et un minuteur systemd dédiés. Les mises à jour de sécurité
+# quotidiennes (unattended-upgrades) relèvent du rôle hardening.
+- name: Réglages de la mise à jour automatique
+  ansible.builtin.assert:
+    that:
+      - auto_update_reboot in ['always', 'if-required', 'never']
+      - auto_update_timezone | length > 0
+      - auto_update_reboot_delay | int >= 0
+      - auto_update_lock_timeout | int > 0
+    fail_msg: >-
+      auto_update_reboot vaut always, if-required ou never ; le fuseau
+      auto_update_timezone est obligatoire.
+    quiet: true
+
+# Contrôle sur la machine : l'expression et le fuseau doivent être compris
+# par le systemd et la base tzdata en place, avant de poser le minuteur.
+- name: Échéance comprise par systemd
+  ansible.builtin.command:
+    argv:
+      - systemd-analyze
+      - calendar
+      - "{{ auto_update_calendar }} {{ auto_update_timezone }}"
+  register: auto_update_calendar_check
+  changed_when: false
+  check_mode: false
+
+- name: Script de mise à jour
+  ansible.builtin.template:
+    src: auto-update.sh.j2
+    dest: "{{ auto_update_script }}"
+    owner: root
+    group: root
+    mode: "0750"
+    validate: bash -n %s
+
+- name: Unités de la mise à jour planifiée
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - auto-update.service
+    - auto-update.timer
+  notify: Recharger systemd (auto_update)
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+- name: Mise à jour planifiée
+  ansible.builtin.systemd_service:
+    name: auto-update.timer
+    enabled: "{{ auto_update_enabled }}"
+    state: "{{ 'started' if auto_update_enabled else 'stopped' }}"
+  when: not ansible_check_mode
+
+- name: Prochaine échéance
+  ansible.builtin.debug:
+    msg: "{{ auto_update_calendar_check.stdout_lines | select('search', 'Next elapse') | first | default('') | trim }} ; redémarrage : {{ auto_update_reboot }}"

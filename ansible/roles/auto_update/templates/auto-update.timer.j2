@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Mise à jour complète de l'OS puis redémarrage (hebdomadaire)
+
+[Timer]
+# Fuseau explicite : l'heure ne dépend pas du fuseau de la machine.
+OnCalendar={{ auto_update_calendar }} {{ auto_update_timezone }}
+AccuracySec=1min
+Persistent={{ auto_update_persistent | bool | lower }}
+
+[Install]
+WantedBy=timers.target

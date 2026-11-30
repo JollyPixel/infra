@@ -104,6 +104,7 @@ rôle a un tag de son nom : `scripts/ansible-spoke site --diff --tags <rôle>`.
 | `console` | mot de passe du compte d'administration, pour la console série du fournisseur | [SSH et console](docs/systeme/ssh-console.md) |
 | `tools` | outils de base : diagnostic réseau et système, transfert, édition ; aucune version fixée, pas de compilateur | [outils](docs/systeme/outils.md) |
 | `hardening` | noyau, modules, images mémoire, mises à jour de sécurité, audit | [durcissement](docs/systeme/durcissement.md) |
+| `auto_update` | mise à jour complète de l'OS chaque dimanche à 02:00 (Europe/Paris), puis redémarrage | [mises à jour](docs/systeme/mises-a-jour.md) |
 | `journald` | journal systemd persistant, compressé, borné en taille et en durée | [journaux](docs/systeme/journaux.md) |
 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, compression zstd | [journaux](docs/systeme/journaux.md) |
 | `apparmor` | socle AppArmor et mode des profils de service (`complain` par défaut) | [AppArmor](docs/systeme/apparmor.md) |
