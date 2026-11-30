@@ -34,12 +34,37 @@ variable "application" {
 }
 
 variable "project" {
-  description = "Projet Scaleway. name : nom explicite, sinon <client>-<environment>-<application>."
+  description = "Projet Scaleway. name : nom explicite, sinon <client>-<environment>-<application>. iam.permission_sets : droits de la clé API du projet, limités à ce projet."
   type = object({
     name        = optional(string)
     description = optional(string, "")
+    iam = optional(object({
+      permission_sets = optional(list(string), ["InstancesFullAccess", "SSHKeysFullAccess"])
+    }), {})
   })
   default = {}
+}
+
+# Clés API : posées par scripts/tofu-spoke depuis le .env (KeePass).
+# Éphémères : ni dans le plan, ni dans le state.
+variable "scaleway_project_credentials" {
+  description = "Clé API du projet (SCW_ACCESS_KEY / SCW_SECRET_KEY) : ressources du projet."
+  type = object({
+    access_key = string
+    secret_key = string
+  })
+  sensitive = true
+  ephemeral = true
+}
+
+variable "scaleway_organization_credentials" {
+  description = "Clé API d'organisation : crée le projet, son application IAM, sa politique et sa clé."
+  type = object({
+    access_key = string
+    secret_key = string
+  })
+  sensitive = true
+  ephemeral = true
 }
 
 variable "domains" {

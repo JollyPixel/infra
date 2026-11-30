@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+###############################################################################
+# kp-project-key — range dans KeePass la clé API du projet créée par OpenTofu.
+#
+#   scripts/kp-project-key
+#
+# Lit la sortie sensible `project_credentials` du state local et met à jour les
+# entrées ${KP_SPOKE}/SCW/{access,secret,project} : aucune valeur n'est
+# affichée ni passée en argument de commande. À lancer après le premier apply,
+# puis après chaque renouvellement de la clé
+# (scripts/tofu-spoke apply -replace=scaleway_iam_api_key.project).
+# La base est sauvegardée avant modification (<base>.bak-<date>-<heure>).
+###############################################################################
+set -euo pipefail
+
+die() { echo "kp-project-key: $*" >&2; exit 1; }
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+# Base et fichier clé : .env du dépôt de préparation du poste, retrouvé par
+# le lien ~/.local/bin/kp-env.
+KP_ENV=$(command -v kp-env) || die "kp-env introuvable (préparation du poste : docs/POSTE.md)"
+WSL_ENV="$(cd "$(dirname "$(readlink -f "$KP_ENV")")/.." && pwd)/.env"
+[ -f "$WSL_ENV" ] || die "$WSL_ENV absent"
+KP_DB=$(set -a; . "$WSL_ENV"; printf '%s' "$KP_DB")
+KP_KEYFILE=$(set -a; . "$WSL_ENV"; printf '%s' "$KP_KEYFILE")
+KEY_ID=$(keyctl search @u user "kp:$(basename "$KP_DB")" 2>/dev/null) || die "base verrouillée, lancer kp-unlock"
+
+# Groupe KeePass du projet : lu dans le .env du dépôt, sans l'évaluer en entier.
+KP_SPOKE=$(set -a; eval "$(grep -E '^export (CLIENT|SPOKE_ENV|SPOKE_PROJECT|KP_SPOKE)=' "$ROOT/.env")"; printf '%s' "$KP_SPOKE")
+[ -n "$KP_SPOKE" ] || die "KP_SPOKE illisible dans $ROOT/.env"
+
+CREDENTIALS=$(tofu -chdir="$ROOT/terraform" output -json project_credentials) || die "sortie project_credentials illisible (apply fait ?)"
+[ "$(jq -r '.access_key // empty' <<<"$CREDENTIALS")" != "" ] || die "clé du projet absente du state"
+
+cp -p "$KP_DB" "$KP_DB.bak-$(date +%Y%m%d-%H%M%S)"
+
+# set_entry <entrée> <champ JSON> <UserName> <Notes>
+set_entry() {
+  local entry="$KP_SPOKE/SCW/$1" action=edit
+  keyctl pipe "$KEY_ID" | keepassxc-cli show -q -k "$KP_KEYFILE" "$KP_DB" "$entry" >/dev/null 2>&1 || action=add
+  { keyctl pipe "$KEY_ID"; echo; jq -r --arg f "$2" '.[$f]' <<<"$CREDENTIALS"; } \
+    | keepassxc-cli "$action" -q -p -k "$KP_KEYFILE" -u "$3" --notes "$4" "$KP_DB" "$entry"
+  echo "kp-project-key: $entry ($action)"
+}
+
+NAME=$(jq -r '.project.name // ([.client, .environment, .application] | join("-"))' "$ROOT/configuration.tfvars.json")
+set_entry access access_key "$NAME.opentofu" "Cle d'acces API de l'application IAM $NAME.opentofu (limitee au projet)"
+set_entry secret secret_key "$NAME.opentofu" "Cle secrete API de l'application IAM $NAME.opentofu (limitee au projet)"
+set_entry project project_id "$NAME" "UUID du projet Scaleway $NAME"

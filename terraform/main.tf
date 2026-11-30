@@ -3,6 +3,8 @@
 ###############################################################################
 
 resource "scaleway_account_project" "this" {
+  provider = scaleway.organization
+
   name        = local.project_name
   description = var.project.description
 
@@ -10,6 +12,44 @@ resource "scaleway_account_project" "this" {
     # Supprimer le projet supprime tout ce qu'il porte.
     prevent_destroy = true
   }
+}
+
+###############################################################################
+# Clé API du projet : application IAM, politique limitée au projet, clé
+###############################################################################
+
+resource "scaleway_iam_application" "project" {
+  provider = scaleway.organization
+
+  name        = "${local.project_name}.opentofu"
+  description = "OpenTofu et Ansible du projet ${local.project_name} (dépôt infra)."
+  tags        = local.tags
+}
+
+resource "scaleway_iam_policy" "project" {
+  provider = scaleway.organization
+
+  name           = "${local.project_name}.opentofu"
+  description    = "Droits de l'application ${scaleway_iam_application.project.name}, limités au projet ${local.project_name}."
+  application_id = scaleway_iam_application.project.id
+  tags           = local.tags
+
+  rule {
+    project_ids          = [scaleway_account_project.this.id]
+    permission_set_names = var.project.iam.permission_sets
+  }
+}
+
+# /!\ La clé secrète est écrite dans le state : il reste local, en 600,
+# jamais versionné. Elle se range dans KeePass par scripts/kp-project-key.
+resource "scaleway_iam_api_key" "project" {
+  provider = scaleway.organization
+
+  application_id     = scaleway_iam_application.project.id
+  description        = "${local.project_name} : OpenTofu et Ansible (dépôt infra)"
+  default_project_id = scaleway_account_project.this.id
+
+  depends_on = [scaleway_iam_policy.project]
 }
 
 ###############################################################################

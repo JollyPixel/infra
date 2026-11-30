@@ -30,6 +30,23 @@ set -a
 source "$ROOT/.env" || die ".env : chargement interrompu (base KeePass verrouillée ? kp-unlock)"
 set +a
 
+# Deux clés, deux instances de provider. Le provider Scaleway donne priorité à
+# l'environnement sur son bloc de configuration : les SCW_* génériques et le
+# profil de la CLI scw sont donc DÉSARMÉS, et chaque clé passe par une
+# variable éphémère (ni plan, ni state). jq lit lui-même l'environnement :
+# aucun secret ne passe en argument de commande. Région et zone viennent de
+# l'inventaire.
+for name in SCW_ACCESS_KEY SCW_SECRET_KEY SCW_ACCESS_KEY_ORG SCW_SECRET_KEY_ORG SCW_DEFAULT_ORGANIZATION_ID; do
+  [ -n "${!name:-}" ] || die "$name absente du .env"
+done
+TF_VAR_scaleway_project_credentials=$(jq -nc '{access_key: env.SCW_ACCESS_KEY, secret_key: env.SCW_SECRET_KEY}')
+TF_VAR_scaleway_organization_credentials=$(jq -nc '{access_key: env.SCW_ACCESS_KEY_ORG, secret_key: env.SCW_SECRET_KEY_ORG}')
+export TF_VAR_scaleway_project_credentials TF_VAR_scaleway_organization_credentials
+unset SCW_ACCESS_KEY SCW_SECRET_KEY SCW_ACCESS_KEY_ORG SCW_SECRET_KEY_ORG
+unset SCW_PROFILE SCW_DEFAULT_PROJECT_ID SCW_DEFAULT_REGION SCW_DEFAULT_ZONE
+export SCW_CONFIG_PATH="$CODE/.terraform/scw-config-disabled.yaml"
+[ ! -e "$SCW_CONFIG_PATH" ] || die "$SCW_CONFIG_PATH doit rester inexistant (neutralisation du profil scw)"
+
 absolute() { case "$1" in /*) echo "$1" ;; *) echo "$ROOT/$1" ;; esac; }
 
 case "$COMMAND" in

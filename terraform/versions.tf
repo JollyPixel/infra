@@ -7,6 +7,6 @@ terraform {
   }
 
   # State local au poste (terraform/terraform.tfstate, jamais versionné) tant
-  # que le projet n'a pas de bucket : voir README.md, « State ».
+  # que le projet n'a pas de bucket : voir docs/EXPLOITATION.md, « State ».
   backend "local" {}
 }
