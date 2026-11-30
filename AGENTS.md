@@ -42,6 +42,7 @@ et cette documentation n'en portent aucune.
 ## Mécanique
 
 1. `kp-unlock` déverrouille la base KeePass pour la session (une fois par démarrage de WSL).
+   Pour Ansible, le tunnel WireGuard d'administration doit aussi être actif sur le poste.
 2. `scripts/tofu-spoke <commande>` source le `.env`. Celui-ci ne contient aucun
    secret : un seul `eval "$(kp-env …)"` lit les valeurs dans KeePass, et une
    garde interrompt le chargement si la base est verrouillée.
@@ -167,8 +168,13 @@ Conventions des rôles :
 - **Tunnel d'administration.** Le pare-feu n'y accepte que les flux de la
   cible : SSH, SNMP, RDP, HTTP, HTTPS. Plusieurs sont ouverts avant que le
   service existe.
-- **SSH est ouvert à toute adresse** pendant le build ; le restreindre au
-  tunnel WireGuard est prévu ensuite (`ssh_sources`).
+- **SSH n'est joignable que par le tunnel** quand `ssh_sources` est vide :
+  le security group et le pare-feu de l'OS ferment alors le port 22 public,
+  et Ansible joint la machine par son adresse dans le tunnel (`ansible_host`).
+  **Activer le tunnel WireGuard sur le poste avant `scripts/ansible-spoke`** ;
+  `SSH_ACCESS` du `.env` déclare le chemin. Une machine neuve se configure
+  d'abord par son adresse publique (`ssh_sources` non vide, `SSH_ACCESS=public`).
+  Si le tunnel ne répond plus, il reste la console série du fournisseur.
 - **IP flexibles.** Elles sont commandées indépendamment des instances et
   protégées contre la suppression : remplacer une instance garde son IP.
 - **Domaines interne et externe** (`domains.intranet`, `domains.extranet`) :

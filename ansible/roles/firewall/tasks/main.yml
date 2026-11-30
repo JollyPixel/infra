@@ -6,10 +6,17 @@
     name: nftables
     state: present
 
+# SSH doit rester joignable par au moins un chemin : une source publique, ou
+# le tunnel d'administration quand SSH public est fermé.
 - name: SSH reste joignable
   ansible.builtin.assert:
-    that: firewall_ssh | select('search', ':') | list | length > 0
-    fail_msg: Aucune source IPv6 autorisée pour SSH (ssh_sources de l'inventaire) - la machine deviendrait injoignable.
+    that: >-
+      (firewall_ssh | select('search', ':') | list | length > 0)
+      or (firewall_tunnel_interfaces | length > 0
+          and firewall_tunnel_flows | selectattr('port', 'in', [22, '22']) | list | length > 0)
+    fail_msg: >-
+      Aucun chemin vers SSH : ni source publique (ssh_sources), ni flux SSH par le tunnel
+      d'administration. La machine deviendrait injoignable.
     quiet: true
 
 - name: Flux du tunnel bien formés

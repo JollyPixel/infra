@@ -30,6 +30,27 @@
     validate: caddy validate --adapter caddyfile --config %s
   notify: Recharger Caddy
 
+- name: Dossier des compléments de l'unité Caddy
+  ansible.builtin.file:
+    path: /etc/systemd/system/caddy.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Relance de Caddy après un échec (démarrage de l'OS compris)
+  ansible.builtin.template:
+    src: override.conf.j2
+    dest: /etc/systemd/system/caddy.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recharger systemd (caddy)
+
+- name: Application immédiate des compléments de l'unité
+  ansible.builtin.meta: flush_handlers
+
+# enabled : Caddy démarre avec l'OS.
 - name: Service Caddy
   ansible.builtin.systemd_service:
     name: caddy.service

@@ -9,7 +9,8 @@
 #
 # L'inventaire est dynamique : ansible/inventory/tofu_state.py lit la sortie
 # ansible_inventory d'OpenTofu dans le state local. Le script charge le .env
-# (clé SSH de l'exploitant ; lancer kp-unlock avant), puis retire de
+# (clé SSH de l'exploitant, chemin d'accès SSH_ACCESS ; lancer kp-unlock et
+# activer le tunnel WireGuard avant), puis retire de
 # l'environnement les clés Scaleway, dont Ansible n'a pas l'usage.
 ###############################################################################
 set -euo pipefail
@@ -46,6 +47,25 @@ export ANSIBLE_NOCOWS=1
 export ANSIBLE_PIPELINING=True
 
 INVENTORY=(-i "$CODE/inventory")
+
+# Les machines sont-elles joignables par le chemin déclaré (SSH_ACCESS du
+# .env) ? Un tunnel inactif se dit tout de suite, sans attendre un délai SSH.
+if [ "$TARGET" != inventory ]; then
+  ACCESS=${SSH_ACCESS:-public}
+  case "$ACCESS" in tunnel | public) ;; *) die "SSH_ACCESS attend tunnel ou public (.env)" ;; esac
+  HOSTS=$(ansible-inventory "${INVENTORY[@]}" --list </dev/null | jq -r '._meta.hostvars | to_entries[] | "\(.key) \(.value.ansible_host // "")"') \
+    || die "inventaire illisible (scripts/tofu-spoke apply fait ?)"
+  while read -r NAME ADDRESS; do
+    [ -n "$NAME" ] || continue
+    [ -n "$ADDRESS" ] || die "$NAME : aucune adresse dans l'inventaire"
+    if ! timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/22"' "$ADDRESS" 2>/dev/null; then
+      if [ "$ACCESS" = tunnel ]; then
+        die "$NAME injoignable par le tunnel d'administration : activer le tunnel WireGuard sur le poste, puis relancer"
+      fi
+      die "$NAME injoignable par son adresse publique : SSH public fermé ? (ssh_sources de l'inventaire, ou SSH_ACCESS=tunnel dans le .env)"
+    fi
+  done <<<"$HOSTS"
+fi
 
 case "$TARGET" in
   inventory)

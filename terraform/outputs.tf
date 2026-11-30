@@ -65,9 +65,15 @@ output "ansible_inventory" {
       }
       hosts = {
         for role, server in scaleway_instance_server.this : server.name => {
-          ansible_host = try(server.public_ips[0].address, null)
-          role         = role
-          zone         = server.zone
+          # SSH public fermé (ssh_sources vide) et tunnel d'administration
+          # déclaré : Ansible joint la machine par son adresse dans le tunnel.
+          ansible_host = (
+            length(local.instances[role].ssh_sources) == 0 && can(local.instances[role].vars.wireguard.network)
+            ? replace(local.instances[role].vars.wireguard.network, "/::\\/[0-9]+$/", "::1")
+            : try(server.public_ips[0].address, null)
+          )
+          role = role
+          zone = server.zone
           # Blocs attachés à l'instance.
           public_ips = [
             for ip_role in local.instances[role].public_ip_roles : {

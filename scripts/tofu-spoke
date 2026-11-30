@@ -49,7 +49,11 @@ unset SCW_ACCESS_KEY SCW_SECRET_KEY SCW_ACCESS_KEY_ORG SCW_SECRET_KEY_ORG
 # transmise à OpenTofu (cloud-init des instances neuves). Le mot de passe passe
 # par l'entrée standard d'openssl, puis quitte l'environnement.
 if [ -n "${ADMIN_CONSOLE_PASSWORD:-}" ]; then
-  TF_VAR_admin_password_hash=$(printf '%s' "$ADMIN_CONSOLE_PASSWORD" | openssl passwd -6 -stdin)
+  # Sel fixe, dérivé de l'identité du projet : la même empreinte à chaque
+  # commande, sans quoi un plan sauvegardé ne s'applique plus (la valeur de
+  # la variable aurait changé entre plan et apply). Un sel n'est pas un secret.
+  SALT=$(printf '%s' "${KP_SPOKE:-infra}" | sha256sum | cut -c1-16)
+  TF_VAR_admin_password_hash=$(printf '%s' "$ADMIN_CONSOLE_PASSWORD" | openssl passwd -6 -salt "$SALT" -stdin)
   export TF_VAR_admin_password_hash
 fi
 unset ADMIN_CONSOLE_PASSWORD GITHUB_TOKEN SSH_KEY_PASSPHRASE

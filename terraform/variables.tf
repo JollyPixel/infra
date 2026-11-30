@@ -210,7 +210,8 @@ variable "scaleway_public_ips" {
 variable "scaleway_instances" {
   description = <<-EOT
     Instances. image : label de la marketplace Scaleway ; public_ip_roles : rôles de scaleway_public_ips.
-    ssh_sources : plages autorisées en entrée sur le port SSH.
+    ssh_sources : plages autorisées en entrée sur le port SSH. Liste vide : SSH public fermé, l'accès se fait par le
+    tunnel d'administration (vars.wireguard), qu'Ansible emprunte alors lui aussi.
     inbound_rules : autres ports ouverts en entrée. protocol : TCP ou UDP ; port : un port ; sources : plages autorisées.
     address_role : adresse dédiée (rôle d'une entrée addresses) à laquelle le port est réservé. Le security group filtre par
     source et par port, pas par adresse de destination : cette restriction est posée par le pare-feu de l'OS (Ansible).

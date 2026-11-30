@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# Caddy écoute sur une adresse IPv6 dédiée. Au démarrage de l'OS, une adresse
+# reste un instant « en vérification » (détection de doublon) : une écoute
+# tentée à ce moment échoue. Le service est donc relancé jusqu'à ce qu'elle
+# réussisse, et après toute défaillance.
+[Unit]
+StartLimitIntervalSec=0
+
+[Service]
+Restart=on-failure
+RestartSec=5s
