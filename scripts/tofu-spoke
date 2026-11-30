@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+###############################################################################
+# tofu-spoke — exécute OpenTofu sur terraform/ avec l'inventaire du dépôt.
+#
+#   scripts/tofu-spoke <commande tofu> [arguments...]
+#
+# Le code est dans terraform/, la donnée dans configuration.tfvars.json. Le
+# script charge le .env local (identifiants Scaleway lus dans KeePass par
+# kp-env : lancer kp-unlock avant), passe l'inventaire aux commandes qui
+# évaluent la configuration, et résout depuis la racine du dépôt les chemins
+# de plan relatifs (-out=, plan sauvegardé d'apply et de show).
+###############################################################################
+set -euo pipefail
+
+die() { echo "tofu-spoke: $*" >&2; exit 1; }
+
+[ $# -ge 1 ] || die "usage : $(basename "$0") <commande tofu> [arguments...]"
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+CODE="$ROOT/terraform"
+INVENTORY="$ROOT/configuration.tfvars.json"
+COMMAND=$1
+shift
+
+[ -f "$INVENTORY" ] || die "inventaire absent : $INVENTORY"
+[ -f "$ROOT/.env" ] || die ".env absent : cp .env.example .env && chmod 600 .env, puis le compléter"
+
+set -a
+# shellcheck disable=SC1091
+source "$ROOT/.env" || die ".env : chargement interrompu (base KeePass verrouillée ? kp-unlock)"
+set +a
+
+absolute() { case "$1" in /*) echo "$1" ;; *) echo "$ROOT/$1" ;; esac; }
+
+case "$COMMAND" in
+  apply | show) TAKES_PLAN=true ;;
+  *)            TAKES_PLAN=false ;;
+esac
+
+ARGS=()
+PLAN_FILE=false
+for arg in "$@"; do
+  case "$arg" in
+    -out=*) ARGS+=("-out=$(absolute "${arg#-out=}")") ;;
+    -*)     ARGS+=("$arg") ;;
+    *)
+      if [ "$TAKES_PLAN" = true ] && [ "$PLAN_FILE" = false ]; then
+        PLAN_FILE=true
+        ARGS+=("$(absolute "$arg")")
+      else
+        ARGS+=("$arg")
+      fi
+      ;;
+  esac
+done
+
+# Un plan sauvegardé porte déjà ses variables.
+case "$COMMAND" in
+  plan | destroy | refresh | import | console)
+    ARGS=("-var-file=$INVENTORY" "${ARGS[@]}") ;;
+  apply)
+    [ "$PLAN_FILE" = true ] || ARGS=("-var-file=$INVENTORY" "${ARGS[@]}") ;;
+esac
+
+exec tofu -chdir="$CODE" "$COMMAND" "${ARGS[@]}"
