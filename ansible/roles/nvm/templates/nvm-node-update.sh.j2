@@ -1,0 +1,10 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Installe la dernière version de Node.js {{ nvm_node_major }} et en fait la
+# version par défaut. Sans effet si elle est déjà en place.
+set -euo pipefail
+export NVM_DIR="{{ nvm_dir }}"
+# shellcheck disable=SC1091
+. "$NVM_DIR/nvm.sh"
+nvm install {{ nvm_node_major }}
+nvm alias default {{ nvm_node_major }}

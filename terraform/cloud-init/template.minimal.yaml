@@ -12,7 +12,14 @@ system_info:
     groups: [adm]
     sudo: "ALL=(ALL) NOPASSWD:ALL"
     shell: /bin/bash
+%{ if password_hash != "" ~}
+    # Mot de passe : accès de secours par la console série du fournisseur.
+    # sshd le refuse (clé uniquement, voir plus bas).
+    passwd: "${password_hash}"
+    lock_passwd: false
+%{ else ~}
     lock_passwd: true
+%{ endif ~}
 
 users:
   - default

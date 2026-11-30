@@ -1,0 +1,15 @@
+---
+# Données du service : services.wireguard de l'inventaire.
+#   address_role : adresse dédiée par laquelle on joint le serveur ;
+#   port, network (réseau du tunnel, le serveur en prend la première adresse) ;
+#   peers : [{ name, public_key, address }] (address : adresse du pair dans
+#   le réseau du tunnel).
+wireguard_config: "{{ services.wireguard | default({}) }}"
+wireguard_interface: wg0
+wireguard_port: "{{ wireguard_config.port | default(51820) }}"
+wireguard_network: "{{ wireguard_config.network }}"
+wireguard_peers: "{{ wireguard_config.peers | default([]) }}"
+wireguard_endpoint: "{{ network_address[wireguard_config.address_role].fqdn }}"
+# Le réseau s'écrit <préfixe>::/<longueur> : le serveur prend <préfixe>::1.
+wireguard_server_address: "{{ wireguard_network.split('::/')[0] }}::1/{{ wireguard_network.split('/')[1] }}"
+wireguard_private_key_file: /etc/wireguard/server.key

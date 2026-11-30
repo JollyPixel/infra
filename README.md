@@ -9,9 +9,9 @@ VPS infrastructure setup
 | `configuration.tfvars.json` | inventaire : la seule donnée de l'infrastructure (projet, domaines, clés SSH, IP, DNS, instances) ; confidentiel, local au poste, jamais versionné |
 | `configuration.tfvars.json.example` | modèle de l'inventaire |
 | `terraform/` | stack OpenTofu : projet Scaleway, clés SSH, IP flexibles, security groups, instances, cloud-init |
-| `ansible/` | stack Ansible : configuration des machines provisionnées |
+| `ansible/` | stack Ansible : un rôle par couche (réseau, sshd, durcissement, AppArmor, antivirus, WireGuard, pare-feu, Caddy, Node.js) |
 | `docs/` | socle documentaire |
-| `scripts/` | `tofu-spoke` (wrapper OpenTofu), `kp-project-key` et scripts additionnels éventuels |
+| `scripts/` | `tofu-spoke` (wrapper OpenTofu), `ansible-spoke` (wrapper Ansible), `kp-project-key` |
 | `.env.example` | modèle du `.env` local (jamais versionné) |
 
 Les deux stacks se gèrent séparément. `terraform/` produit ce dont `ansible/` a besoin pour démarrer : la sortie `ansible_inventory`.
@@ -34,6 +34,8 @@ kp-unlock
 scripts/tofu-spoke init
 scripts/tofu-spoke plan -out=infra.tfplan
 scripts/tofu-spoke apply infra.tfplan
+scripts/ansible-spoke site --check --diff
+scripts/ansible-spoke site --diff
 ```
 
 Aucun secret n'est versionné : le `.env` ne contient que des références, lues dans KeePass par `kp-env`. L'inventaire et le state sont locaux au poste et ne doivent jamais être versionnés, le dépôt étant public.

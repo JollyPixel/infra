@@ -1,0 +1,46 @@
+---
+# Accès de secours par la console série du fournisseur : un mot de passe sur
+# le compte d'administration, inutilisable par SSH (clé uniquement, rôle sshd).
+- name: Mot de passe de console fourni
+  ansible.builtin.assert:
+    that: console_password | length >= 16
+    fail_msg: ADMIN_CONSOLE_PASSWORD absente ou trop courte (.env, entrée KeePass du compte d'administration).
+    quiet: true
+  no_log: true
+
+- name: Empreinte actuelle du mot de passe
+  ansible.builtin.command: getent shadow {{ console_user }}
+  register: console_shadow
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+# Le mot de passe passe par l'entrée standard. Le sel de l'empreinte en place
+# est repris : même mot de passe, même empreinte, aucun changement.
+- name: Empreinte attendue du mot de passe
+  ansible.builtin.command: openssl passwd -6 -salt {{ console_salt }} -stdin
+  args:
+    stdin: "{{ console_password }}"
+  register: console_expected
+  changed_when: false
+  check_mode: false
+  no_log: true
+  vars:
+    console_current: "{{ console_shadow.stdout.split(':')[1] }}"
+    console_salt: >-
+      {{ console_current.split('$')[2] if console_current.startswith('$6$')
+         else (inventory_hostname ~ console_user) | hash('sha256') | truncate(16, true, '') }}
+
+- name: Mot de passe du compte d'administration
+  ansible.builtin.command: chpasswd -e
+  args:
+    stdin: "{{ console_user }}:{{ console_expected.stdout }}"
+  when: console_shadow.stdout.split(':')[1] != console_expected.stdout
+  changed_when: true
+  no_log: true
+
+- name: Console série active
+  ansible.builtin.systemd_service:
+    name: "{{ console_serial_unit }}"
+    enabled: true
+    state: started

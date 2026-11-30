@@ -14,6 +14,7 @@ document n'en reprend que ce que ce dépôt-ci utilise.
 | `keepassxc-cli` | 2.7 | lecture et écriture de la base KeePass |
 | `keyctl` (paquet `keyutils`) | — | garde le mot de passe maître en mémoire |
 | `keychain` | 2.8 | agent SSH partagé entre les shells |
+| Ansible (`ansible-core`, `ansible-lint`) | 2.22 | configuration des machines ; installé par `pipx install --include-deps ansible` |
 | `jq`, `git`, `curl` | — | wrapper et contrôles |
 
 ```bash

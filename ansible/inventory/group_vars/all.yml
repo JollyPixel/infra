@@ -1,0 +1,10 @@
+---
+# Connexion : compte d'administration posé par cloud-init (ansible_user vient
+# de l'inventaire OpenTofu), clé SSH personnelle de l'exploitant désignée par
+# le .env (SSH_KEY_PATH). IdentitiesOnly : sshd n'accepte que trois essais,
+# un agent qui porte plusieurs clés les épuiserait avant la bonne.
+ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'SSH_KEY_PATH') }}"
+ansible_ssh_common_args: >-
+  -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking={{ lookup('ansible.builtin.env', 'SSH_STRICT_HOST_KEY_CHECKING') | default('accept-new', true) }}
+ansible_python_interpreter: auto_silent

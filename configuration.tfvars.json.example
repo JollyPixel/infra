@@ -53,6 +53,14 @@
           "dns": {
             "name": "<nom dans la zone du domaine public>"
           }
+        },
+        {
+          "role": "VPN",
+          "host": 32,
+          "comment": "<usage de l'adresse>",
+          "dns": {
+            "name": "<nom dans la zone du domaine public>"
+          }
         }
       ]
     }
@@ -72,20 +80,42 @@
       "inbound_rules": [
         {
           "protocol": "TCP",
-          "port": 80,
-          "comment": "HTTP"
-        },
-        {
-          "protocol": "TCP",
           "port": 443,
+          "address_role": "WEB",
           "comment": "HTTPS"
         },
         {
           "protocol": "UDP",
           "port": 51820,
+          "address_role": "VPN",
+          "sources": [
+            "<plage IPv6 autorisée>"
+          ],
           "comment": "WireGuard"
         }
-      ]
+      ],
+      "vars": {
+        "wireguard": {
+          "address_role": "VPN",
+          "port": 51820,
+          "network": "<réseau du tunnel, par exemple fdxx:xxxx:xxxx:1::/64>",
+          "peers": [
+            {
+              "name": "ADM1",
+              "public_key": "<clé publique WireGuard du pair>",
+              "address": "<adresse du pair dans le réseau du tunnel>"
+            }
+          ]
+        },
+        "caddy": {
+          "sites": [
+            {
+              "address_role": "WEB",
+              "upstream": ""
+            }
+          ]
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,4 @@
+---
+- name: Charger le pare-feu
+  ansible.builtin.command: nft --file /etc/nftables.conf
+  changed_when: true

@@ -56,11 +56,12 @@ locals {
   # cloud-init par instance : compte d'administration, clés, sshd durci.
   cloud_init = {
     for role, instance in local.instances : role => templatefile("${path.module}/cloud-init/template.minimal.yaml", {
-      admin_user  = var.admin_user.name
-      admin_gecos = var.admin_user.gecos
-      ssh_keys    = [for key in var.scaleway_iam_ssh_keys : "${key.public_key} ${key.name}"]
-      hostname    = instance.name
-      fqdn        = "${instance.name}.${var.domains.intranet}"
+      admin_user    = var.admin_user.name
+      admin_gecos   = var.admin_user.gecos
+      password_hash = var.admin_password_hash
+      ssh_keys      = [for key in var.scaleway_iam_ssh_keys : "${key.public_key} ${key.name}"]
+      hostname      = instance.name
+      fqdn          = "${instance.name}.${var.domains.intranet}"
     })
   }
 }

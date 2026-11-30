@@ -1,0 +1,22 @@
+---
+# Règles : variables d'hôte de l'inventaire OpenTofu, les mêmes que celles du
+# security group, avec en plus l'adresse de destination quand un port est
+# réservé à une adresse dédiée.
+firewall_ssh: "{{ firewall_ssh_sources | default(['::/0']) }}"
+firewall_rules: "{{ firewall_inbound_rules | default([]) }}"
+
+# Tunnel d'administration : interfaces par lesquelles arrivent les
+# administrateurs, et flux qui y sont acceptés. Le reste y est refusé comme
+# ailleurs. Un flux peut être ouvert avant que le service existe : rien
+# n'écoute, rien ne répond.
+firewall_tunnel_interfaces:
+  - "{{ wireguard_interface | default('wg0') }}"
+
+# Flux de la cible : remplaçables par services.wireguard.flows de l'inventaire.
+firewall_tunnel_flows_default:
+  - { name: SSH, protocol: tcp, port: 22 }
+  - { name: SNMP, protocol: udp, port: 161 }
+  - { name: RDP, protocol: tcp, port: 3389 }
+  - { name: HTTP, protocol: tcp, port: 80 }
+  - { name: HTTPS, protocol: tcp, port: 443 }
+firewall_tunnel_flows: "{{ (services.wireguard | default({})).flows | default(firewall_tunnel_flows_default) }}"

@@ -1,7 +1,7 @@
 # infra — infrastructure JollyPixel
 
 Infrastructure du VPS de développement JollyPixel, décrite en code : OpenTofu
-crée les ressources Scaleway, Ansible configurera les machines. Ce fichier est
+crée les ressources Scaleway, Ansible configure les machines. Ce fichier est
 la référence des humains et des agents IA qui reprennent le travail.
 
 `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules` et
@@ -32,8 +32,9 @@ et cette documentation n'en portent aucune.
 | `configuration.tfvars.json.example` | modèle de l'inventaire, sans valeur réelle |
 | `terraform/` | code OpenTofu (racine à plat, sans module) |
 | `terraform/cloud-init/template.minimal.yaml` | premier démarrage : compte d'administration, clés, `sshd` durci |
-| `ansible/` | configuration des machines (à venir) |
+| `ansible/` | configuration des machines : un rôle par couche, inventaire lu dans la sortie OpenTofu |
 | `scripts/tofu-spoke` | wrapper : charge le `.env`, passe l'inventaire et les clés à `tofu` |
+| `scripts/ansible-spoke` | wrapper : charge le `.env`, joue un playbook sur les instances |
 | `scripts/kp-project-key` | range dans KeePass la clé API du projet créée par OpenTofu |
 | `docs/` | documentation : [poste WSL](docs/POSTE.md), [KeePass](docs/KEEPASS.md), [exploitation](docs/EXPLOITATION.md) |
 | `.env.example` | modèle du `.env` local |
@@ -65,11 +66,51 @@ scripts/tofu-spoke init
 scripts/tofu-spoke plan -out=infra.tfplan
 scripts/tofu-spoke apply infra.tfplan
 scripts/tofu-spoke output hosts
-scripts/tofu-spoke output -json ansible_inventory > ansible/inventory.json
+scripts/ansible-spoke inventory --graph
+scripts/ansible-spoke site --check --diff
+scripts/ansible-spoke site --diff [--tags <rôle>]
 ```
 
 Contrôles avant tout commit : `tofu -chdir=terraform fmt -check -recursive`,
-`scripts/tofu-spoke validate`, `scripts/tofu-spoke plan`.
+`scripts/tofu-spoke validate`, `scripts/tofu-spoke plan`, `ansible-lint`, et
+`scripts/ansible-spoke site` joué deux fois (le second passage ne change rien).
+
+## Ansible
+
+L'inventaire est dynamique : `ansible/inventory/tofu_state.py` lit la sortie
+`ansible_inventory` d'OpenTofu dans le state local. Rien n'est écrit sur le
+disque, et toute donnée d'un rôle vient de l'inventaire confidentiel. **Après
+une modification de l'inventaire, `scripts/tofu-spoke apply` d'abord** (même
+sans ressource à changer) : c'est lui qui met la sortie à jour.
+
+Un rôle par couche, joués dans cet ordre par `ansible/site.yml` :
+
+| Rôle | Couche |
+| --- | --- |
+| `network` | adresses dédiées des blocs IPv6 sur l'interface publique |
+| `sshd` | sshd durci, clé uniquement |
+| `console` | mot de passe du compte d'administration, pour la console série du fournisseur |
+| `hardening` | noyau, modules, images mémoire, mises à jour de sécurité, audit |
+| `apparmor` | socle AppArmor et mode des profils de service (`complain` par défaut) |
+| `clamav` | antivirus : signatures à jour, analyse planifiée, sans démon résident |
+| `wireguard` | tunnel d'administration |
+| `firewall` | pare-feu nftables de l'OS |
+| `caddy` | reverse proxy HTTPS, certificats, profil AppArmor |
+| `nvm` | Node.js par nvm, sous un compte sans privilège |
+
+Conventions des rôles :
+
+- **Le profil AppArmor d'un service vit dans le rôle du service**
+  (`templates/apparmor.j2`), qui le pose par `apparmor` / `tasks_from: profile`
+  avant de démarrer le service. Le rôle `apparmor` ne connaît aucun service.
+- **Ansible ne fixe que ce qui ne se met pas à jour seul.** Les paquets suivent
+  les mises à jour de sécurité de l'OS ; pour Node.js, seule la version
+  majeure est écrite (`nvm_node_major`), les versions mineures sont tenues par
+  une tâche planifiée sur la machine.
+- **Un fichier de configuration est contrôlé avant d'être posé** (`validate`),
+  et un rôle qui peut couper l'accès garde toujours SSH ouvert.
+- **Aucun secret dans un fichier, un argument ou un journal** : entrée
+  standard et `no_log`.
 
 ## Règles
 
@@ -92,6 +133,9 @@ Contrôles avant tout commit : `tofu -chdir=terraform fmt -check -recursive`,
   `terraform/opentofu_required.tf`.
 - **Toute évolution passe par l'inventaire** ; on ne modifie le code que pour
   ajouter une capacité.
+- **Accès de secours.** Le compte d'administration a un mot de passe, valable
+  sur la console série du fournisseur seulement (sshd le refuse). cloud-init
+  le pose au premier démarrage, le rôle `console` le tient à jour.
 - **cloud-init n'agit qu'au premier démarrage.** Une modification du modèle ne
   touche pas une instance existante (`ignore_changes`) ; la réappliquer impose
   de remplacer l'instance.
@@ -109,10 +153,22 @@ Contrôles avant tout commit : `tofu -chdir=terraform fmt -check -recursive`,
 - **DNS.** La zone du domaine public vit dans un projet Scaleway commun à
   plusieurs projets (`dns.project`). Ce dépôt n'y gère que ses propres
   enregistrements, jamais la zone.
-- **Adresses dédiées.** OpenTofu calcule les adresses et crée le DNS, mais ne
-  les pose pas sur la machine : c'est le rôle d'Ansible, à partir de
-  `network_addresses` dans la sortie `ansible_inventory`. Tant que ce n'est pas
-  fait, les noms DNS désignent des adresses qui ne répondent pas.
+- **Adresses dédiées.** OpenTofu calcule les adresses et crée le DNS ; le rôle
+  `network` les pose sur la machine. Une instance neuve ne répond donc sur ses
+  noms DNS qu'après un premier passage d'Ansible.
+- **Ports.** Le security group filtre par port et par source ; le pare-feu de
+  l'OS ajoute l'adresse de destination (`address_role` d'une règle). Les deux
+  viennent des mêmes `inbound_rules` de l'inventaire.
+- **HTTP n'est pas exposé.** Caddy obtient ses certificats par le port 443
+  (défi TLS-ALPN-01) : pas de port 80, pas de redirection HTTP vers HTTPS.
+- **AppArmor est en apprentissage** pour les profils de service : rien n'est
+  bloqué. Passer `apparmor_mode` à `enforce` se décide après lecture du
+  journal d'audit.
+- **Tunnel d'administration.** Le pare-feu n'y accepte que les flux de la
+  cible : SSH, SNMP, RDP, HTTP, HTTPS. Plusieurs sont ouverts avant que le
+  service existe.
+- **SSH est ouvert à toute adresse** pendant le build ; le restreindre au
+  tunnel WireGuard est prévu ensuite (`ssh_sources`).
 - **IP flexibles.** Elles sont commandées indépendamment des instances et
   protégées contre la suppression : remplacer une instance garde son IP.
 - **Domaines interne et externe** (`domains.intranet`, `domains.extranet`) :

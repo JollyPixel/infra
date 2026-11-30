@@ -1,0 +1,63 @@
+---
+# Serveur WireGuard d'administration. Il écoute sur toutes les adresses :
+# c'est le pare-feu (rôle firewall) qui réserve le port à l'adresse dédiée et
+# aux sources autorisées.
+- name: Réseau du tunnel bien formé
+  ansible.builtin.assert:
+    that: wireguard_network is match('^[0-9a-f:]+::/[0-9]+$')
+    fail_msg: services.wireguard.network attend la forme <préfixe>::/<longueur>.
+    quiet: true
+
+- name: Paquet WireGuard
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+
+- name: Clé privée du serveur (créée une fois, sur la machine)
+  ansible.builtin.shell: umask 077 && wg genkey > {{ wireguard_private_key_file }}
+  args:
+    creates: "{{ wireguard_private_key_file }}"
+
+- name: Droits de la clé privée
+  ansible.builtin.file:
+    path: "{{ wireguard_private_key_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode
+
+- name: Configuration de l'interface
+  ansible.builtin.template:
+    src: wg.conf.j2
+    dest: "/etc/wireguard/{{ wireguard_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Redémarrer WireGuard
+
+- name: Interface WireGuard
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ wireguard_interface }}.service"
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+- name: Clé publique du serveur
+  ansible.builtin.shell: set -o pipefail && wg pubkey < {{ wireguard_private_key_file }}
+  args:
+    executable: /bin/bash
+  register: wireguard_public_key
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Paramètres à donner aux pairs
+  ansible.builtin.debug:
+    msg:
+      - "Clé publique du serveur : {{ wireguard_public_key.stdout | default('(à la première exécution)') }}"
+      - "Point d'accès : {{ wireguard_endpoint }}:{{ wireguard_port }}"
+      - "Adresse du serveur dans le tunnel : {{ wireguard_server_address }}"
+      - "Pairs déclarés : {{ wireguard_peers | length }}"

@@ -89,6 +89,23 @@ output "ansible_inventory" {
               comment       = address.comment
             } if contains(local.instances[role].public_ip_roles, address.ip_role)
           ]
+          # Pare-feu de l'OS : mêmes règles que le security group, avec en plus
+          # l'adresse de destination quand un port est réservé à une adresse dédiée.
+          firewall_ssh_sources = local.instances[role].ssh_sources
+          firewall_inbound_rules = [
+            for rule in local.instances[role].inbound_rules : {
+              protocol = rule.protocol
+              port     = rule.port
+              sources  = rule.sources
+              comment  = rule.comment
+              address = rule.address_role == null ? null : one([
+                for address in values(local.addresses) : address.address
+                if address.role == rule.address_role && contains(local.instances[role].public_ip_roles, address.ip_role)
+              ])
+            }
+          ]
+          # Services de l'instance (vars de l'inventaire, transmises telles quelles).
+          services = local.instances[role].vars
           # Les mêmes, par rôle : network_address.PLAY.address, .fqdn...
           network_address = {
             for address in values(local.addresses) : address.role => {

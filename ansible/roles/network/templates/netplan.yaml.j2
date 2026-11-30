@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# Adresses dédiées des blocs IPv6 de l'instance : elles s'ajoutent à l'adresse
+# posée par cloud-init, netplan réunit les listes des deux fichiers.
+network:
+  version: 2
+  ethernets:
+    {{ network_interface }}:
+      addresses:
+{% for address in network_entries | sort(attribute='role') %}
+        # {{ address.role }}{{ (' : ' ~ address.fqdn) if address.fqdn else '' }}
+        - "{{ address.cidr }}"
+{% endfor %}

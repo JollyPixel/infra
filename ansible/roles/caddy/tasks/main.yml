@@ -1,0 +1,41 @@
+---
+# Reverse proxy Caddy : il obtient et renouvelle lui-même ses certificats
+# (client ACME intégré), sans agent Let's Encrypt séparé.
+- name: Paquet Caddy
+  ansible.builtin.apt:
+    name: caddy
+    state: present
+
+# Le profil AppArmor de Caddy vit dans ce rôle ; il est posé par le rôle
+# apparmor, avant toute (re)mise en service.
+- name: Modèle du profil AppArmor
+  ansible.builtin.set_fact:
+    caddy_apparmor_src: "{{ role_path }}/templates/apparmor.j2"
+
+- name: Profil AppArmor de Caddy
+  ansible.builtin.include_role:
+    name: apparmor
+    tasks_from: profile
+  vars:
+    apparmor_profile_name: caddy
+    apparmor_profile_src: "{{ caddy_apparmor_src }}"
+
+- name: Configuration de Caddy
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: /etc/caddy/Caddyfile
+    owner: root
+    group: caddy
+    mode: "0640"
+    validate: caddy validate --adapter caddyfile --config %s
+  notify: Recharger Caddy
+
+- name: Service Caddy
+  ansible.builtin.systemd_service:
+    name: caddy.service
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers

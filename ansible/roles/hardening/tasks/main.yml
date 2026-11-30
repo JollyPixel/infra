@@ -1,0 +1,78 @@
+---
+# Durcissement de base de l'OS : noyau, modules, images mémoire, mises à jour
+# de sécurité, journal d'audit. sshd, AppArmor, antivirus et pare-feu ont
+# chacun leur rôle.
+- name: Paquets du durcissement
+  ansible.builtin.apt:
+    name: "{{ hardening_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Paramètres du noyau
+  ansible.builtin.template:
+    src: sysctl.conf.j2
+    dest: /etc/sysctl.d/80-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Appliquer sysctl
+
+- name: Modules du noyau désactivés
+  ansible.builtin.template:
+    src: modprobe.conf.j2
+    dest: /etc/modprobe.d/hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Pas d'image mémoire des processus (limite)
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/80-hardening.conf
+    content: |
+      # Géré par Ansible (rôle hardening).
+      * hard core 0
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Dossier de configuration de systemd-coredump
+  ansible.builtin.file:
+    path: /etc/systemd/coredump.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Pas d'image mémoire des processus (systemd)
+  ansible.builtin.copy:
+    dest: /etc/systemd/coredump.conf.d/80-hardening.conf
+    content: |
+      # Géré par Ansible (rôle hardening).
+      [Coredump]
+      Storage=none
+      ProcessSizeMax=0
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Mises à jour de sécurité automatiques
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      // Géré par Ansible (rôle hardening).
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Services du durcissement
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - auditd.service
+    - unattended-upgrades.service
+  when: not ansible_check_mode

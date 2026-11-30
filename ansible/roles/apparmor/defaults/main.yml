@@ -1,0 +1,5 @@
+---
+# Mode des profils posés par les rôles de service : complain (apprentissage :
+# rien n'est bloqué, les écarts sont journalisés par auditd) ou enforce. Les
+# profils livrés par la distribution gardent leur mode.
+apparmor_mode: complain

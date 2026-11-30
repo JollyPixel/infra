@@ -27,6 +27,7 @@ terraform.rc
 # Ansible
 *.retry
 .vault_pass*
+ansible/inventory.json
 ansible/.ansible/
 ansible/collections/ansible_collections/
 ansible/roles/external/

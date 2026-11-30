@@ -1,0 +1,52 @@
+#!/usr/sbin/nft -f
+# {{ ansible_managed }}
+# Pare-feu de l'OS : tout est refusé en entrée, sauf ce qui suit. Seconde
+# barrière derrière le security group ; lui seul sait réserver un port à une
+# adresse dédiée.
+flush ruleset
+
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    iif "lo" accept
+    # ICMPv6 avant tout : découverte des voisins, annonces de routeur, MTU.
+    meta l4proto ipv6-icmp accept
+    meta l4proto icmp accept
+    ct state established,related accept
+    ct state invalid drop
+
+    # Tunnel d'administration : flux autorisés, rien d'autre
+{% for interface in firewall_tunnel_interfaces %}
+{% for flow in firewall_tunnel_flows %}
+    iifname "{{ interface }}" {{ flow.protocol | lower }} dport {{ flow.port }} accept comment "{{ flow.name }} par le tunnel"
+{% endfor %}
+{% endfor %}
+
+    # SSH
+{% set ssh_v6 = firewall_ssh | select('search', ':') | list %}
+{% if '::/0' in ssh_v6 %}
+    tcp dport 22 accept
+{% elif ssh_v6 | length > 0 %}
+    ip6 saddr { {{ ssh_v6 | join(', ') }} } tcp dport 22 accept
+{% endif %}
+
+    # Ports de l'inventaire
+{% for rule in firewall_rules %}
+{% set sources = rule.sources | select('search', ':') | list %}
+{% if sources | length > 0 %}
+    {{ ('ip6 daddr ' ~ rule.address ~ ' ') if rule.address else '' }}{{ ('ip6 saddr { ' ~ sources | join(', ') ~ ' } ') if '::/0' not in sources else '' }}{{ rule.protocol | lower }} dport {{ rule.port }} accept{{ (' comment "' ~ rule.comment ~ '"') if rule.comment else '' }}
+{% endif %}
+{% endfor %}
+
+    counter comment "refus en entree"
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}

@@ -1,0 +1,23 @@
+---
+# AppArmor : le socle. Actif, avec les outils d'analyse. Ce rôle ne connaît
+# aucun service : chaque rôle de service porte son profil et le pose par
+# tasks/profile.yml, avant de démarrer son service. En apprentissage,
+# `aa-logprof` propose ensuite les règles manquantes à partir du journal
+# d'audit.
+- name: Outils AppArmor
+  ansible.builtin.apt:
+    name:
+      - apparmor
+      - apparmor-utils
+    state: present
+
+- name: Mode AppArmor valide
+  ansible.builtin.assert:
+    that: apparmor_mode in ['complain', 'enforce']
+    quiet: true
+
+- name: Service AppArmor
+  ansible.builtin.systemd_service:
+    name: apparmor.service
+    enabled: true
+    state: started

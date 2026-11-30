@@ -1,0 +1,15 @@
+---
+# Antivirus à la demande : pas de démon clamd, qui garde la base de
+# signatures en mémoire (plus d'un Go) et n'a pas sa place sur une petite
+# instance. Les signatures sont tenues à jour par freshclam ; une analyse
+# planifiée parcourt les dossiers ci-dessous.
+clamav_scan_paths:
+  - /home
+  - /root
+  - /etc
+  - /opt
+  - /srv
+  - /tmp
+  - /var/tmp
+clamav_scan_calendar: "Sun *-*-* 03:30:00"
+clamav_log_file: /var/log/clamav/scan.log

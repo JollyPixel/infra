@@ -1,0 +1,45 @@
+---
+# Adresses dédiées d'un bloc IPv6 : le bloc entier est routé vers l'instance,
+# mais elle ne répond que sur les adresses qu'elle porte. OpenTofu les calcule
+# et crée le DNS ; ce rôle les pose sur l'interface publique.
+- name: Fichier netplan des adresses dédiées
+  ansible.builtin.template:
+    src: netplan.yaml.j2
+    dest: "{{ network_netplan_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+    # Configuration contrôlée avant d'être posée : jamais de réseau cassé.
+    validate: "{{ network_validate }}"
+  when: network_entries | length > 0
+  notify: Appliquer netplan
+
+- name: Retrait du fichier netplan sans adresse dédiée
+  ansible.builtin.file:
+    path: "{{ network_netplan_file }}"
+    state: absent
+  when: network_entries | length == 0
+  notify: Appliquer netplan
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+- name: Adresses portées par l'interface
+  ansible.builtin.command: ip -6 -json address show dev {{ network_interface }} scope global
+  register: network_present
+  changed_when: false
+  check_mode: false
+
+- name: Chaque adresse dédiée est posée
+  ansible.builtin.assert:
+    that: item.cidr.split('/')[0] in network_found
+    fail_msg: "Adresse {{ item.role }} absente de {{ network_interface }}."
+    quiet: true
+  loop: "{{ network_entries }}"
+  loop_control:
+    label: "{{ item.role }}"
+  vars:
+    network_found: >-
+      {{ network_present.stdout | from_json | map(attribute='addr_info') | flatten
+         | selectattr('local', 'defined') | map(attribute='local') | list }}
+  when: not ansible_check_mode

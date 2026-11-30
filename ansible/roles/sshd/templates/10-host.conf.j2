@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+# sshd_config.d est inclus en tête de sshd_config : la première valeur lue
+# l'emporte (10- avant 50-cloud-init).
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+AllowUsers {{ sshd_allow_users | join(' ') }}
+AllowAgentForwarding no
+AllowTcpForwarding no
+X11Forwarding no
+MaxAuthTries {{ sshd_max_auth_tries }}
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2

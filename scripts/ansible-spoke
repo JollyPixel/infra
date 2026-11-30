@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+###############################################################################
+# ansible-spoke — joue un playbook Ansible sur les instances du dépôt.
+#
+#   scripts/ansible-spoke <playbook> [arguments ansible-playbook...]
+#   scripts/ansible-spoke inventory [arguments ansible-inventory...]
+#
+#   <playbook> : nom d'un playbook de ansible/ (site) ou chemin.
+#
+# L'inventaire est dynamique : ansible/inventory/tofu_state.py lit la sortie
+# ansible_inventory d'OpenTofu dans le state local. Le script charge le .env
+# (clé SSH de l'exploitant ; lancer kp-unlock avant), puis retire de
+# l'environnement les clés Scaleway, dont Ansible n'a pas l'usage.
+###############################################################################
+set -euo pipefail
+
+die() { echo "ansible-spoke: $*" >&2; exit 1; }
+
+[ $# -ge 1 ] || die "usage : $(basename "$0") <playbook|inventory> [arguments...]"
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+CODE="$ROOT/ansible"
+TARGET=$1
+shift
+
+[ -f "$ROOT/.env" ] || die ".env absent : cp .env.example .env && chmod 600 .env, puis le compléter"
+[ -f "$ROOT/terraform/terraform.tfstate" ] || die "state absent : l'inventaire vient de la sortie d'OpenTofu (scripts/tofu-spoke apply)"
+
+set -a
+# shellcheck disable=SC1091
+source "$ROOT/.env" || die ".env : chargement interrompu (base KeePass verrouillée ? kp-unlock)"
+set +a
+
+[ -n "${SSH_KEY_PATH:-}" ] && [ -f "$SSH_KEY_PATH" ] || die "SSH_KEY_PATH absente du .env ou clé introuvable"
+ssh-add -l >/dev/null 2>&1 || die "agent SSH vide : lancer kp-unlock (ou ssh-unlock)"
+
+# Ansible n'a besoin d'aucune clé d'API ni de la phrase de passe.
+# ADMIN_CONSOLE_PASSWORD reste : le rôle console la lit dans l'environnement.
+unset SCW_ACCESS_KEY SCW_SECRET_KEY SCW_ACCESS_KEY_ORG SCW_SECRET_KEY_ORG GITHUB_TOKEN SSH_KEY_PASSPHRASE
+
+# Pas d'ansible.cfg : Ansible l'ignore dans un dossier accessible en écriture
+# à tous (cas de /mnt/c sous WSL). Configuration par l'environnement.
+export ANSIBLE_ROLES_PATH="$CODE/roles"
+export ANSIBLE_INVENTORY_UNPARSED_WARNING=False
+export ANSIBLE_NOCOWS=1
+export ANSIBLE_PIPELINING=True
+
+INVENTORY=(-i "$CODE/inventory")
+
+case "$TARGET" in
+  inventory)
+    exec ansible-inventory "${INVENTORY[@]}" "$@" </dev/null
+    ;;
+  *)
+    case "$TARGET" in
+      */* | *.yml) PLAYBOOK=$TARGET ;;
+      *) PLAYBOOK="$CODE/$TARGET.yml" ;;
+    esac
+    [ -f "$PLAYBOOK" ] || die "playbook introuvable : $PLAYBOOK"
+    exec ansible-playbook "${INVENTORY[@]}" "$PLAYBOOK" "$@" </dev/null
+    ;;
+esac

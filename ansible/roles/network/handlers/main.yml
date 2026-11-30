@@ -1,0 +1,4 @@
+---
+- name: Appliquer netplan
+  ansible.builtin.command: netplan apply
+  changed_when: true

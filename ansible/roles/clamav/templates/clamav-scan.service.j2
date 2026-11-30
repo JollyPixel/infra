@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Analyse antivirus planifiée (ClamAV)
+Documentation=man:clamscan(1)
+ConditionPathExists=/var/lib/clamav/main.cvd
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+# Code 1 : au moins un fichier infecté. L'unité passe alors en échec, visible
+# par `systemctl --failed`.
+ExecStart=/usr/bin/clamscan --recursive --infected --no-summary --cross-fs=no --log={{ clamav_log_file }} {{ clamav_scan_paths | join(' ') }}

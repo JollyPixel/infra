@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# HTTPS seulement : aucun port 80. Les certificats Let's Encrypt sont obtenus
+# par le défi TLS-ALPN-01, qui passe par le port 443 ; le défi HTTP est
+# désactivé, comme les redirections HTTP vers HTTPS.
+{
+	auto_https disable_redirects
+}
+{% for site in caddy_sites %}
+{% set target = network_address[site.address_role] %}
+
+{{ target.fqdn }} {
+	bind {{ target.address }}
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+{% if site.upstream | default('') %}
+	reverse_proxy {{ site.upstream }}
+{% else %}
+	respond "Service en cours d'installation." 503
+{% endif %}
+}
+{% endfor %}

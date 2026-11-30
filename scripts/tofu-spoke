@@ -44,6 +44,15 @@ TF_VAR_scaleway_project_credentials=$(jq -nc '{access_key: env.SCW_ACCESS_KEY, s
 TF_VAR_scaleway_organization_credentials=$(jq -nc '{access_key: env.SCW_ACCESS_KEY_ORG, secret_key: env.SCW_SECRET_KEY_ORG}')
 export TF_VAR_scaleway_project_credentials TF_VAR_scaleway_organization_credentials
 unset SCW_ACCESS_KEY SCW_SECRET_KEY SCW_ACCESS_KEY_ORG SCW_SECRET_KEY_ORG
+
+# Mot de passe de console du compte d'administration : seule son empreinte est
+# transmise à OpenTofu (cloud-init des instances neuves). Le mot de passe passe
+# par l'entrée standard d'openssl, puis quitte l'environnement.
+if [ -n "${ADMIN_CONSOLE_PASSWORD:-}" ]; then
+  TF_VAR_admin_password_hash=$(printf '%s' "$ADMIN_CONSOLE_PASSWORD" | openssl passwd -6 -stdin)
+  export TF_VAR_admin_password_hash
+fi
+unset ADMIN_CONSOLE_PASSWORD GITHUB_TOKEN SSH_KEY_PASSPHRASE
 unset SCW_PROFILE SCW_DEFAULT_PROJECT_ID SCW_DEFAULT_REGION SCW_DEFAULT_ZONE
 export SCW_CONFIG_PATH="$CODE/.terraform/scw-config-disabled.yaml"
 [ ! -e "$SCW_CONFIG_PATH" ] || die "$SCW_CONFIG_PATH doit rester inexistant (neutralisation du profil scw)"

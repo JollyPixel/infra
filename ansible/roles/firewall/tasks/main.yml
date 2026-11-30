@@ -1,0 +1,49 @@
+---
+# Pare-feu nftables. Le jeu de règles est contrôlé avant d'être posé, et SSH
+# y figure toujours : une erreur de données ne coupe pas l'accès.
+- name: Paquet nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: SSH reste joignable
+  ansible.builtin.assert:
+    that: firewall_ssh | select('search', ':') | list | length > 0
+    fail_msg: Aucune source IPv6 autorisée pour SSH (ssh_sources de l'inventaire) - la machine deviendrait injoignable.
+    quiet: true
+
+- name: Flux du tunnel bien formés
+  ansible.builtin.assert:
+    that:
+      - item.protocol | lower in ['tcp', 'udp']
+      - item.port | int >= 1 and item.port | int <= 65535
+    quiet: true
+  loop: "{{ firewall_tunnel_flows }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Pare-feu ufw arrêté (nftables le remplace)
+  ansible.builtin.systemd_service:
+    name: ufw.service
+    enabled: false
+    state: stopped
+  failed_when: false
+
+- name: Jeu de règles
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0700"
+    validate: nft --check --file %s
+  notify: Charger le pare-feu
+
+- name: Service nftables
+  ansible.builtin.systemd_service:
+    name: nftables.service
+    enabled: true
+    state: started
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers

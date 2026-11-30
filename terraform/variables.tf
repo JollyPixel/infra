@@ -104,6 +104,21 @@ variable "admin_user" {
   })
 }
 
+# Posée par scripts/tofu-spoke à partir du mot de passe rangé dans KeePass
+# (ADMIN_CONSOLE_PASSWORD du .env) : seule l'empreinte arrive ici. Elle est
+# écrite dans les données de démarrage de l'instance et dans le state.
+variable "admin_password_hash" {
+  description = "Empreinte (crypt SHA-512) du mot de passe du compte d'administration, pour la console série. Vide : compte sans mot de passe."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.admin_password_hash == "" || startswith(var.admin_password_hash, "$6$")
+    error_message = "admin_password_hash : empreinte crypt SHA-512 attendue ($6$...), jamais un mot de passe en clair."
+  }
+}
+
 variable "scaleway_iam_ssh_keys" {
   description = "Clés SSH publiques des administrateurs : enregistrées dans le projet et autorisées sur le compte d'administration."
   type = list(object({
@@ -197,7 +212,9 @@ variable "scaleway_instances" {
     Instances. image : label de la marketplace Scaleway ; public_ip_roles : rôles de scaleway_public_ips.
     ssh_sources : plages autorisées en entrée sur le port SSH.
     inbound_rules : autres ports ouverts en entrée. protocol : TCP ou UDP ; port : un port ; sources : plages autorisées.
-    Le security group filtre par source et par port, pas par adresse de destination : un port ouvert l'est sur toutes les adresses de l'instance.
+    address_role : adresse dédiée (rôle d'une entrée addresses) à laquelle le port est réservé. Le security group filtre par
+    source et par port, pas par adresse de destination : cette restriction est posée par le pare-feu de l'OS (Ansible).
+    vars : variables d'hôte transmises telles quelles à Ansible (services de l'instance : wireguard, caddy...).
   EOT
   type = list(object({
     role            = string
@@ -208,11 +225,13 @@ variable "scaleway_instances" {
     public_ip_roles = optional(list(string), [])
     ssh_sources     = optional(list(string), ["::/0"])
     inbound_rules = optional(list(object({
-      protocol = string
-      port     = number
-      sources  = optional(list(string), ["::/0"])
-      comment  = optional(string, "")
+      protocol     = string
+      port         = number
+      sources      = optional(list(string), ["::/0"])
+      address_role = optional(string)
+      comment      = optional(string, "")
     })), [])
+    vars = optional(any, {})
     root_volume = optional(object({
       volume_type = optional(string, "l_ssd")
       size_in_gb  = optional(number, 20)

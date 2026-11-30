@@ -1,0 +1,27 @@
+---
+# Version MAJEURE de Node.js tenue par Ansible : changer ce nombre, c'est
+# changer de version majeure. Les versions mineures et correctives ne sont
+# jamais écrites ici : la dernière de la majeure est installée, puis tenue à
+# jour sur la machine par une tâche planifiée (nvm_auto_update).
+nvm_node_major: 26
+
+# Compte sans privilège qui possède nvm et Node.js, et sous lequel tournent
+# les applications : ni mot de passe, ni accès SSH.
+nvm_user: node
+nvm_home: /srv/node
+nvm_dir: "{{ nvm_home }}/.nvm"
+
+# Les mises à jour automatiques de l'OS ne couvrent pas Node.js installé par
+# nvm : cette tâche planifiée installe la dernière version de la majeure.
+nvm_auto_update: true
+nvm_auto_update_calendar: "Mon *-*-* 04:30:00"
+
+# nvm lui-même : dernière publication au moment de la première installation
+# (résolue sur le poste, qui joint l'API GitHub). Il n'est pas remplacé
+# ensuite ; pour le renouveler, supprimer nvm.sh sur la machine.
+nvm_release_api: https://api.github.com/repos/nvm-sh/nvm/releases/latest
+nvm_source_url: https://raw.githubusercontent.com/nvm-sh/nvm
+nvm_files:
+  - nvm.sh
+  - nvm-exec
+  - bash_completion

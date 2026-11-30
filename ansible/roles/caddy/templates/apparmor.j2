@@ -1,0 +1,39 @@
+# {{ ansible_managed }}
+abi <abi/4.0>,
+
+include <tunables/global>
+
+# attach_disconnected : le service tourne dans un espace de montage isolé par
+# systemd ; sans cette option, l'accès au socket de notification est refusé
+# même en apprentissage, et le service ne démarre pas.
+profile caddy /usr/bin/caddy flags=({{ apparmor_mode }},attach_disconnected) {
+  include <abstractions/base>
+  include <abstractions/nameservice>
+  include <abstractions/openssl>
+  include <abstractions/ssl_certs>
+
+  capability net_bind_service,
+
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  network netlink raw,
+
+  /usr/bin/caddy mr,
+  /etc/caddy/ r,
+  /etc/caddy/** r,
+  /var/lib/caddy/ rw,
+  /var/lib/caddy/** rwk,
+  /var/log/caddy/ rw,
+  /var/log/caddy/** rw,
+  /run/caddy/ rw,
+  /run/caddy/** rw,
+  /run/systemd/notify w,
+  /etc/machine-id r,
+  @{PROC}/sys/net/core/somaxconn r,
+  @{PROC}/@{pid}/cgroup r,
+  @{PROC}/@{pid}/mountinfo r,
+  /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,
+  /sys/fs/cgroup/** r,
+}

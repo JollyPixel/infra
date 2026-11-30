@@ -1,0 +1,6 @@
+---
+# Seul compte autorisé à se connecter : le compte d'administration.
+sshd_allow_users:
+  - "{{ ansible_user }}"
+sshd_max_auth_tries: 3
+sshd_config_file: /etc/ssh/sshd_config.d/10-host.conf

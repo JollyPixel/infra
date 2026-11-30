@@ -1,0 +1,31 @@
+---
+# sshd durci : même contenu que celui posé par cloud-init au premier
+# démarrage, désormais tenu par Ansible. Clé uniquement : un mot de passe de
+# compte ne sert jamais à SSH (voir le rôle console).
+- name: Configuration durcie de sshd
+  ansible.builtin.template:
+    src: 10-host.conf.j2
+    dest: "{{ sshd_config_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+    validate: sshd -t -f %s
+  notify: Recharger sshd
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+- name: Configuration effective de sshd
+  ansible.builtin.command: sshd -T
+  register: sshd_effective
+  changed_when: false
+  check_mode: false
+
+- name: Aucune authentification par mot de passe ni connexion de root
+  ansible.builtin.assert:
+    that:
+      - "'passwordauthentication no' in sshd_effective.stdout_lines"
+      - "'kbdinteractiveauthentication no' in sshd_effective.stdout_lines"
+      - "'permitrootlogin no' in sshd_effective.stdout_lines"
+      - "'authenticationmethods publickey' in sshd_effective.stdout_lines"
+    quiet: true

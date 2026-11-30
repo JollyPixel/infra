@@ -1,0 +1,14 @@
+---
+# Avant tout rôle : cloud-init a fini de poser le compte d'administration et
+# sshd. Sans effet sur une instance déjà démarrée.
+- name: Attente de la connexion SSH
+  ansible.builtin.wait_for_connection:
+    timeout: 300
+
+- name: Attente de la fin de cloud-init
+  ansible.builtin.command: cloud-init status --wait
+  register: cloud_init_wait_status
+  changed_when: false
+  # 2 : terminé avec des avertissements (« degraded »), la suite reste possible.
+  failed_when: cloud_init_wait_status.rc not in [0, 2]
+  check_mode: false

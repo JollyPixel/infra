@@ -1,0 +1,8 @@
+---
+# Compte qui reçoit un mot de passe pour la console série (secours quand SSH
+# ne répond plus). Le mot de passe vient de l'environnement
+# (ADMIN_CONSOLE_PASSWORD, lu dans KeePass par le .env) : jamais dans un
+# fichier, un argument de commande ou un journal.
+console_user: "{{ ansible_user }}"
+console_password: "{{ lookup('ansible.builtin.env', 'ADMIN_CONSOLE_PASSWORD') }}"
+console_serial_unit: serial-getty@ttyS0.service

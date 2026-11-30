@@ -1,0 +1,123 @@
+---
+# Node.js par nvm, sous un compte sans privilège. Ansible ne tient que la
+# version majeure (nvm_node_major).
+- name: Compte de Node.js
+  ansible.builtin.user:
+    name: "{{ nvm_user }}"
+    home: "{{ nvm_home }}"
+    shell: /bin/bash
+    system: true
+    password: "!"
+    create_home: true
+
+- name: Dossiers de nvm
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ nvm_user }}"
+    group: "{{ nvm_user }}"
+    mode: "0750"
+  loop:
+    - "{{ nvm_home }}"
+    - "{{ nvm_dir }}"
+    - "{{ nvm_home }}/bin"
+
+- name: Présence de nvm
+  ansible.builtin.stat:
+    path: "{{ nvm_dir }}/nvm.sh"
+  register: nvm_installed
+
+- name: Installation de nvm
+  when: not nvm_installed.stat.exists
+  block:
+    - name: Dernière publication de nvm (résolue sur le poste)
+      ansible.builtin.uri:
+        url: "{{ nvm_release_api }}"
+        return_content: true
+      register: nvm_release
+      delegate_to: localhost
+      become: false
+      check_mode: false
+
+    - name: Fichiers de nvm
+      ansible.builtin.get_url:
+        url: "{{ nvm_source_url }}/{{ nvm_release.json.tag_name }}/{{ item }}"
+        dest: "{{ nvm_dir }}/{{ item }}"
+        owner: "{{ nvm_user }}"
+        group: "{{ nvm_user }}"
+        mode: "0755"
+      loop: "{{ nvm_files }}"
+
+- name: Chargement de nvm dans le shell du compte
+  ansible.builtin.blockinfile:
+    path: "{{ nvm_home }}/.bashrc"
+    create: true
+    owner: "{{ nvm_user }}"
+    group: "{{ nvm_user }}"
+    mode: "0640"
+    marker: "# {mark} nvm (Ansible)"
+    block: |
+      export NVM_DIR="{{ nvm_dir }}"
+      [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+      [ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
+
+- name: Script de mise à jour de Node.js
+  ansible.builtin.template:
+    src: nvm-node-update.sh.j2
+    dest: "{{ nvm_home }}/bin/nvm-node-update"
+    owner: root
+    group: "{{ nvm_user }}"
+    mode: "0750"
+
+# Seule la majeure compte : une version v<majeure>.* déjà installée suffit,
+# quelle que soit sa version mineure.
+- name: Versions de Node.js installées
+  ansible.builtin.find:
+    paths: "{{ nvm_dir }}/versions/node"
+    patterns: "v{{ nvm_node_major }}.*"
+    file_type: directory
+  register: nvm_node_versions
+
+- name: Installation de Node.js (dernière version de la majeure)
+  ansible.builtin.command: "{{ nvm_home }}/bin/nvm-node-update"
+  become: true
+  become_user: "{{ nvm_user }}"
+  when: nvm_node_versions.matched == 0
+  changed_when: true
+
+- name: Unités de la mise à jour planifiée
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - nvm-node-update.service
+    - nvm-node-update.timer
+  notify: Recharger systemd (nvm)
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+- name: Mise à jour planifiée
+  ansible.builtin.systemd_service:
+    name: nvm-node-update.timer
+    enabled: "{{ nvm_auto_update }}"
+    state: "{{ 'started' if nvm_auto_update else 'stopped' }}"
+  when: not ansible_check_mode
+
+- name: Version de Node.js en service
+  ansible.builtin.shell: . {{ nvm_dir }}/nvm.sh && node --version
+  args:
+    executable: /bin/bash
+  become: true
+  become_user: "{{ nvm_user }}"
+  register: nvm_node_current
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Node.js installé
+  ansible.builtin.debug:
+    msg: "Node.js {{ nvm_node_current.stdout | default('(à la première exécution)') }}, majeure tenue par Ansible : {{ nvm_node_major }}"

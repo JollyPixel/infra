@@ -1,0 +1,5 @@
+---
+# Sites : services.caddy.sites de l'inventaire.
+#   address_role : adresse dédiée du site (son nom DNS en vient) ;
+#   upstream : service vers lequel relayer (hôte:port) ; vide : page d'attente.
+caddy_sites: "{{ (services.caddy | default({})).sites | default([]) }}"

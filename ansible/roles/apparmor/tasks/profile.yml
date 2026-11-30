@@ -1,0 +1,26 @@
+---
+# Pose le profil AppArmor d'un service. Appelé par le rôle du service :
+#
+#   - ansible.builtin.include_role:
+#       name: apparmor
+#       tasks_from: profile
+#     vars:
+#       apparmor_profile_name: <nom du profil>
+#       apparmor_profile_src: <chemin du modèle, dans le rôle appelant>
+#
+# Le modèle écrit `flags=({{ '{{' }} apparmor_mode {{ '}}' }})` : le mode est
+# décidé ici, pour tous les services.
+- name: "Profil AppArmor : {{ apparmor_profile_name }}"
+  ansible.builtin.template:
+    src: "{{ apparmor_profile_src }}"
+    dest: "/etc/apparmor.d/{{ apparmor_profile_name }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: apparmor_parser --skip-kernel-load --skip-cache %s
+  register: apparmor_profile_written
+
+- name: "Chargement du profil : {{ apparmor_profile_name }}"
+  ansible.builtin.command: apparmor_parser --replace /etc/apparmor.d/{{ apparmor_profile_name }}
+  when: apparmor_profile_written is changed and not ansible_check_mode
+  changed_when: true
