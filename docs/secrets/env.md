@@ -26,6 +26,7 @@ cp .env.example .env && chmod 600 .env   # compléter les <valeurs>
 | `SSH_KEY_PATH` | KeePass `SSH/p384`, attribut `path` | clé privée qu'utilise Ansible |
 | `SSH_KEY_PASSPHRASE` | KeePass `SSH/p384` | retirée par les deux wrappers (l'agent porte déjà la clé) |
 | `ADMIN_CONSOLE_PASSWORD` | KeePass `${KP_SPOKE}/OS/admin` | mot de passe de console : empreinte pour OpenTofu, valeur pour le rôle `console` |
+| `APP_MASTER_PASSWORD` | KeePass `${KP_SPOKE}/APP/master` | mot de passe maître de l'application ; désigné par `vars.runner.secrets`, lu par le rôle `runner` ([../services/runner.md](../services/runner.md#secrets)) |
 | `SSH_USER` | à compléter : `admin_user.name` de l'inventaire | compte de connexion |
 | `SSH_STRICT_HOST_KEY_CHECKING` | `accept-new` | option SSH d'Ansible |
 | `SSH_ACCESS` | `tunnel` ou `public` | chemin attendu vers SSH, pour le contrôle préalable d'`ansible-spoke` ([../poste/acces.md](../poste/acces.md)) |
@@ -46,6 +47,7 @@ Juste après, une garde interrompt le chargement si `SCW_SECRET_KEY` est vide
 | --- | --- | --- |
 | clés Scaleway (`SCW_ACCESS_KEY*`, `SCW_SECRET_KEY*`) | converties en variables OpenTofu éphémères, puis retirées | retirées |
 | `ADMIN_CONSOLE_PASSWORD` | converti en empreinte SHA-512 (`TF_VAR_admin_password_hash`), puis retiré | gardé : le rôle `console` le lit |
+| `APP_MASTER_PASSWORD` | retiré : OpenTofu n'en a pas l'usage | gardé : le rôle `runner` le lit |
 | `GITHUB_TOKEN`, `SSH_KEY_PASSPHRASE` | retirés | retirés |
 | `SCW_PROFILE`, `SCW_DEFAULT_PROJECT_ID`, `SCW_DEFAULT_REGION`, `SCW_DEFAULT_ZONE` | retirés ; `SCW_CONFIG_PATH` pointe vers un fichier qui doit rester inexistant, pour neutraliser le profil de la CLI `scw` | inchangés |
 | `SSH_KEY_PATH`, `SSH_ACCESS`, `SSH_STRICT_HOST_KEY_CHECKING` | inutilisés | utilisés |
@@ -61,4 +63,8 @@ et [../deploiement/ansible.md](../deploiement/ansible.md#le-wrapper-scriptsansib
 - Ne jamais lancer `tofu` dans un shell qui a sourcé le `.env` : le provider
   Scaleway ferait primer les `SCW_*` exportées sur son bloc de configuration,
   et la mauvaise clé servirait. Toujours passer par `scripts/tofu-spoke`.
-- Une nouvelle variable s'ajoute au `.env` et à `.env.example`.
+- Une nouvelle variable s'ajoute au `.env` et à `.env.example`. Un nouveau
+  secret de l'application s'ajoute aussi à la liste des variables que
+  `scripts/tofu-spoke` retire (`unset`), pour ne pas le laisser dans
+  l'environnement d'OpenTofu ; `scripts/ansible-spoke` le garde tant qu'il
+  ne figure pas dans sa propre liste.

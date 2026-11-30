@@ -1,0 +1,27 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Déploiement de {{ runner_name }}, lancé en root par
+# {{ runner_name }}-deploy.service (au démarrage de l'OS ou à la demande) :
+#   {{ runner_name }}-deploy [branche ou commit]
+# Construit sous le compte {{ runner_build_user }}, puis redémarre le service
+# si la version en service a changé ou s'il ne tourne pas.
+set -euo pipefail
+
+ROOT="{{ runner_root }}"
+SERVICE="{{ runner_name }}.service"
+
+exec 9>/run/{{ runner_name }}-deploy.lock
+flock -n 9 || { echo "Un déploiement est déjà en cours." >&2; exit 1; }
+
+BEFORE=$(readlink "$ROOT/current" 2>/dev/null || true)
+runuser -u {{ runner_build_user }} -- "$ROOT/build.sh" "$@"
+AFTER=$(readlink "$ROOT/current" 2>/dev/null || true)
+
+[ -n "$AFTER" ] || { echo "Aucune version en service." >&2; exit 1; }
+
+if [ "$BEFORE" != "$AFTER" ] || ! systemctl is-active --quiet "$SERVICE"; then
+  echo "Redémarrage de $SERVICE."
+  systemctl restart "$SERVICE"
+else
+  echo "Version inchangée, service déjà actif."
+fi

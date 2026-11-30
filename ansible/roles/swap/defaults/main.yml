@@ -1,0 +1,9 @@
+---
+# Espace d'échange en fichier, sur le disque local : un build ou un pic de
+# mémoire ne fait plus tuer un service par le noyau. Sur une machine sans
+# LVM, un fichier se crée et se redimensionne sans repartitionner.
+swap_file: /swapfile
+swap_size_mb: 2048
+
+# Le noyau n'échange que sous pression : la mémoire vive reste préférée.
+swap_swappiness: 10

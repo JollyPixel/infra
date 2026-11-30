@@ -71,7 +71,8 @@ scripts/ansible-spoke inventory [arguments ansible-inventory...]
 2. Exige `SSH_KEY_PATH` (fichier existant) et un agent SSH non vide
    (`kp-unlock`).
 3. Retire les clés Scaleway, `GITHUB_TOKEN` et `SSH_KEY_PASSPHRASE` ; garde
-   `ADMIN_CONSOLE_PASSWORD`, lu par le rôle `console`.
+   `ADMIN_CONSOLE_PASSWORD`, lu par le rôle `console`, et
+   `APP_MASTER_PASSWORD`, lu par le rôle `runner`.
 4. Configure Ansible par l'environnement, sans `ansible.cfg` (ignoré dans un
    dossier accessible en écriture à tous, comme `/mnt/c` sous WSL) :
    `ANSIBLE_ROLES_PATH`, pipelining actif, avertissement d'inventaire coupé.
@@ -96,15 +97,17 @@ Avant tout rôle, deux pré-tâches marquées `always` : le rôle
 | 4 | `console` | mot de passe du compte d'administration, pour la console série | [../systeme/ssh-console.md](../systeme/ssh-console.md#console-série) |
 | 5 | `tools` | outils de base : diagnostic réseau et système, transfert, édition | [../systeme/outils.md](../systeme/outils.md) |
 | 6 | `hardening` | noyau, modules, limites, audit, sessions, bannières, droits, clavier, fuseau, mises à jour de sécurité | [../systeme/durcissement.md](../systeme/durcissement.md) |
-| 7 | `auto_update` | mise à jour complète de l'OS le dimanche à 05:00 (Paris), puis redémarrage | [../systeme/mises-a-jour.md](../systeme/mises-a-jour.md) |
-| 8 | `journald` | journal systemd persistant et borné | [../systeme/journaux.md](../systeme/journaux.md) |
-| 9 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, zstd | [../systeme/journaux.md](../systeme/journaux.md#rotation-des-journaux-texte--rôle-logrotate) |
-| 10 | `apparmor` | socle AppArmor et mode des profils de service | [../systeme/apparmor.md](../systeme/apparmor.md) |
-| 11 | `clamav` | antivirus à la demande, analyse planifiée | [../systeme/antivirus.md](../systeme/antivirus.md) |
-| 12 | `wireguard` | tunnel d'administration (seulement si l'instance déclare `vars.wireguard`) | [../reseau/wireguard.md](../reseau/wireguard.md) |
-| 13 | `firewall` | pare-feu nftables de l'OS (après `wireguard`, dont il connaît l'interface) | [../reseau/pare-feu.md](../reseau/pare-feu.md) |
-| 14 | `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance, profil AppArmor | [../services/caddy.md](../services/caddy.md) |
-| 15 | `nvm` | Node.js par nvm, sous un compte sans privilège ; mise à jour le dimanche à 04:30, services arrêtés | [../services/nodejs.md](../services/nodejs.md) |
+| 7 | `swap` | espace d'échange en fichier sur le disque local, `vm.swappiness` | [../systeme/swap.md](../systeme/swap.md) |
+| 8 | `auto_update` | mise à jour complète de l'OS le dimanche à 05:00 (Paris), puis redémarrage | [../systeme/mises-a-jour.md](../systeme/mises-a-jour.md) |
+| 9 | `journald` | journal systemd persistant et borné | [../systeme/journaux.md](../systeme/journaux.md) |
+| 10 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, zstd | [../systeme/journaux.md](../systeme/journaux.md#rotation-des-journaux-texte--rôle-logrotate) |
+| 11 | `apparmor` | socle AppArmor et mode des profils de service | [../systeme/apparmor.md](../systeme/apparmor.md) |
+| 12 | `clamav` | antivirus à la demande, analyse planifiée | [../systeme/antivirus.md](../systeme/antivirus.md) |
+| 13 | `wireguard` | tunnel d'administration (seulement si l'instance déclare `vars.wireguard`) | [../reseau/wireguard.md](../reseau/wireguard.md) |
+| 14 | `firewall` | pare-feu nftables de l'OS (après `wireguard`, dont il connaît l'interface) | [../reseau/pare-feu.md](../reseau/pare-feu.md) |
+| 15 | `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance, profil AppArmor | [../services/caddy.md](../services/caddy.md) |
+| 16 | `nvm` | Node.js par nvm, sous un compte sans privilège ; mise à jour le dimanche à 04:30, services arrêtés | [../services/nodejs.md](../services/nodejs.md) |
+| 17 | `runner` | déploiement tiré de l'application : construction et bascule à chaque démarrage de l'OS ou à la demande (seulement si l'instance déclare `vars.runner`) | [../services/runner.md](../services/runner.md) |
 
 Chaque rôle a un tag de son nom. Le playbook s'exécute avec `become: true`.
 
@@ -156,3 +159,9 @@ l'application réussira.
 - Un passage complet de `site` échoue si `ADMIN_CONSOLE_PASSWORD` manque ou
   compte moins de 16 caractères (rôle `console`) ; avec `--tags` sur d'autres
   rôles, ce contrôle n'est pas joué.
+- De même, le rôle `runner` s'arrête si une variable désignée par
+  `vars.runner.secrets` manque dans l'environnement du poste ou compte moins
+  de 16 caractères ([../services/runner.md](../services/runner.md#secrets)).
+- Le rôle `runner` ne construit rien : sur une instance neuve, l'application
+  ne tourne qu'après un premier `sudo systemctl start <application>-deploy`
+  sur la machine.

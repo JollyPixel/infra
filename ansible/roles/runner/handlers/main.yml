@@ -1,0 +1,11 @@
+---
+- name: Recharger systemd (runner)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+# Seulement si une version est déjà construite : sinon le premier
+# déploiement démarrera le service.
+- name: Redémarrer l'application  # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl try-restart {{ runner_name }}.service
+  changed_when: true
+  when: not ansible_check_mode

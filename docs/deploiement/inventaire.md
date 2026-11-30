@@ -114,12 +114,27 @@ les lignes de la sortie `hosts`.
 | `wireguard.network` | OpenTofu, `wireguard` | réseau du tunnel, forme `<préfixe>::/<longueur>` ; la machine y prend `<préfixe>::1` |
 | `wireguard.peers[]` | `wireguard` | pairs : `name`, `public_key`, `address` |
 | `wireguard.flows[]` | `firewall` | flux acceptés par le tunnel (`name`, `protocol`, `port`) ; remplace la liste par défaut |
-| `caddy.sites[]` | `caddy` | sites : `address_role` (doit porter un nom DNS) ; `upstream` (`hôte:port`), absent ou vide : page de maintenance seule ; `stream_close_delay` (facultatif, par exemple `5m`) : délai laissé aux connexions longues quand Caddy recharge sa configuration |
-| `nvm.services[]` | `nvm` | unités systemd qui utilisent Node.js : arrêtées avant la mise à jour du dimanche à 04:30, relancées par le redémarrage qui suit (ou à 06:00) ; liste vide : aucun service |
+| `caddy.sites[]` | `caddy` | sites : `address_role` (doit porter un nom DNS) ; `upstream` (`hôte:port`), absent ou vide : page de maintenance seule ; `stream_close_delay` (facultatif, par exemple `5m`) : délai laissé aux connexions longues quand Caddy recharge sa configuration ; `response_timeout` (facultatif) : délai d'attente du début de la réponse de l'upstream, à la place du défaut du rôle (60 s) |
+| `nvm.services[]` | `nvm` | unités systemd qui utilisent Node.js : arrêtées avant la mise à jour du dimanche à 04:30, relancées par le redémarrage qui suit (ou à 06:00) ; liste vide : aucun service. Le modèle y déclare `<application>.service`, le service posé par `runner` |
+| `runner.name` | `runner` | nom de l'application : service, comptes, dossiers ; minuscules, chiffres et tirets ; obligatoire |
+| `runner.repository` | `runner` | URL de clonage du dépôt de code, `https://` (dépôt public) ; obligatoire |
+| `runner.branch` | `runner` | branche déployée ; défaut `main` |
+| `runner.build[]` | `runner` | commandes de construction, jouées dans l'ordre dans la version |
+| `runner.workdir` | `runner` | dossier de travail du service, relatif à la version ; défaut `.` |
+| `runner.start` | `runner` | arguments passés à Node.js pour démarrer le service ; obligatoire |
+| `runner.environment` | `runner` | variables d'environnement non secrètes du service ; le modèle y met l'adresse d'écoute (`HOST`, `PORT`), qui doit correspondre à l'`upstream` du site Caddy |
+| `runner.secrets` | `runner` | variables secrètes du service : nom de la variable dans le service → **nom** d'une variable du `.env` du poste (lue dans KeePass), jamais la valeur |
+| `runner.data_dirs[]` | `runner` | dossiers de données, relatifs à `/var/lib/<application>` |
 
 Détail : [../reseau/wireguard.md](../reseau/wireguard.md),
 [../services/caddy.md](../services/caddy.md),
-[../services/nodejs.md](../services/nodejs.md).
+[../services/nodejs.md](../services/nodejs.md),
+[../services/runner.md](../services/runner.md).
+
+Sans `vars.runner`, le rôle `runner` n'est pas joué. Le modèle montre les
+trois blocs qui se répondent pour publier l'application : l'adresse d'écoute
+dans `runner.environment`, la même dans `caddy.sites[].upstream`, et
+`<application>.service` dans `nvm.services`.
 
 ## Après une modification
 

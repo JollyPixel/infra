@@ -7,6 +7,7 @@
 #   console    mot de passe du compte d'administration, pour la console série ;
 #   tools      outils de base (diagnostic réseau et système, transfert, édition) ;
 #   hardening  noyau, modules, mises à jour de sécurité, audit ;
+#   swap       espace d'échange en fichier ;
 #   auto_update mise à jour complète de l'OS le dimanche à 5 h (Paris), puis
 #              redémarrage ;
 #   journald   journal systemd persistant et borné ;
@@ -18,7 +19,9 @@
 #   firewall   pare-feu de l'OS (après wireguard : il connaît son interface) ;
 #   caddy      reverse proxy HTTPS, certificats et profil AppArmor ;
 #   nvm        Node.js par nvm, version majeure tenue ici ; mise à jour le
-#              dimanche à 4 h 30, services Node.js arrêtés.
+#              dimanche à 4 h 30, services Node.js arrêtés ;
+#   runner     déploiement tiré de l'application : construction et bascule
+#              à chaque démarrage de l'OS, ou à la demande.
 # Avant tout rôle : fin de cloud-init attendue (instance neuve).
 #
 #   scripts/ansible-spoke site --check --diff
@@ -46,6 +49,7 @@
     - { role: console, tags: [console] }
     - { role: tools, tags: [tools] }
     - { role: hardening, tags: [hardening] }
+    - { role: swap, tags: [swap] }
     - { role: auto_update, tags: [auto_update] }
     - { role: journald, tags: [journald] }
     - { role: logrotate, tags: [logrotate] }
@@ -55,3 +59,4 @@
     - { role: firewall, tags: [firewall] }
     - { role: caddy, tags: [caddy] }
     - { role: nvm, tags: [nvm] }
+    - { role: runner, tags: [runner], when: services.runner is defined }

@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# Déploiement après chaque démarrage de l'OS. Un minuteur plutôt qu'une unité
+# voulue par la cible de démarrage : le démarrage ne doit pas attendre la fin
+# de la construction.
+[Unit]
+Description=Déploiement de {{ runner_name }} après le démarrage de l'OS
+
+[Timer]
+OnBootSec={{ runner_boot_delay }}
+Unit={{ runner_name }}-deploy.service
+
+[Install]
+WantedBy=timers.target

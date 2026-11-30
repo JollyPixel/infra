@@ -2,8 +2,8 @@
 
 Caddy publie les sites de l'instance en HTTPS. Il obtient et renouvelle
 lui-même ses certificats Let's Encrypt (client ACME intégré), sans agent
-séparé. Quand un site n'a pas de service derrière lui, ou que ce service ne
-répond pas, Caddy sert une page de maintenance.
+séparé. Quand un site n'a pas de service derrière lui, ou que ce service est
+arrêté, injoignable ou figé, Caddy sert une page de maintenance.
 
 ## Données
 
@@ -15,6 +15,7 @@ répond pas, Caddy sert une page de maintenance.
 | `address_role` | adresse dédiée du site : son nom DNS devient le nom du site, son adresse l'adresse d'écoute |
 | `upstream` | service vers lequel relayer (`hôte:port`, par exemple `127.0.0.1:3000`) ; absent ou vide : page de maintenance seule |
 | `stream_close_delay` | facultatif, durée Caddy (par exemple `5m`) : quand Caddy recharge sa configuration, les connexions longues (WebSocket) vers l'upstream restent ouvertes pendant ce délai au lieu d'être coupées aussitôt. Sans effet sans `upstream` |
+| `response_timeout` | facultatif, durée Caddy : délai de réponse propre au site, à la place de `caddy_upstream_response_timeout` ([plus bas](#délais-de-lupstream)) ; chaîne vide : pas de limite pour ce site. Sans effet sans `upstream` |
 
 Le port 443 doit être ouvert par une règle `inbound_rules` TCP 443 avec le
 même `address_role`.
@@ -30,6 +31,8 @@ même `address_role`.
 | `caddy_minimum_version` | `2.7` | plancher de version exigé par la configuration (`stream_close_delay`) |
 | `caddy_maintenance_dir` | `/etc/caddy/maintenance` | dossier de la page de maintenance |
 | `caddy_maintenance_retry_after` | `3600` | valeur de l'en-tête `Retry-After` (secondes) |
+| `caddy_upstream_dial_timeout` | `3s` | délai maximal d'établissement de la connexion vers l'upstream (`dial_timeout`) |
+| `caddy_upstream_response_timeout` | `60s` | délai maximal d'attente du début de la réponse de l'upstream (`response_header_timeout`) ; vide : pas de limite |
 
 ## HTTPS seulement
 
@@ -58,7 +61,9 @@ par Caddy.
    plus ancien que `caddy_minimum_version` (ou dont la version ne se lit pas)
    est mis à niveau par le rôle ;
 3. pose la page de maintenance dans `/etc/caddy/maintenance/index.html`
-   (dossier `0750`, fichier `0640`, groupe `caddy`) ;
+   et la page d'erreur générique dans `/etc/caddy/maintenance/error.html`
+   (dossier `0750`, fichiers `0640`, groupe `caddy`) ; la seconde est copiée
+   telle quelle, ses accolades étant un gabarit de Caddy ;
 4. pose son profil AppArmor (`templates/apparmor.j2`) par `apparmor` /
    `tasks_from: profile`, avant toute mise en service
    ([../systeme/apparmor.md](../systeme/apparmor.md)) ;
@@ -78,14 +83,53 @@ intégré en base64 (`data:image/png;base64,…`), aucune police, aucun script,
 aucune requête externe. Elle s'affiche donc même quand rien d'autre ne
 répond.
 
-Elle est servie avec le code **503**, dans deux cas :
+Elle est servie avec le code **503** quand le site n'a pas d'`upstream`
+(toute requête reçoit la page), ou quand son `upstream` fait défaut. Trois
+cas mènent alors à la page :
 
-- le site n'a pas d'`upstream` : toute requête reçoit la page ;
-- le site a un `upstream` que Caddy ne peut pas joindre : le bloc
-  `handle_errors` intercepte les erreurs 502, 503 et 504 produites par Caddy
-  (service arrêté, connexion refusée, délai dépassé) et sert la page. Une
-  réponse d'erreur renvoyée par l'application elle-même lui est transmise
-  telle quelle.
+| Cas | Ce que voit Caddy | Délai avant la page |
+| --- | --- | --- |
+| **arrêté** | connexion refusée : rien n'écoute sur le port | immédiat |
+| **injoignable** | la connexion ne s'établit pas | au plus `caddy_upstream_dial_timeout` (3 s) |
+| **figé** | la connexion s'établit, mais aucun début de réponse n'arrive | `caddy_upstream_response_timeout` (60 s), ou `response_timeout` du site |
+
+Dans les trois cas, Caddy produit lui-même une erreur 502 ou 504 ; le bloc
+`handle_errors` du site intercepte les erreurs 502, 503 et 504 de Caddy et
+sert la page à leur place.
+
+**Une erreur renvoyée par l'application elle-même est transmise telle
+quelle**, par choix : une réponse 500 ou 503 de l'application est une
+réponse, avec son propre contenu (message d'erreur d'une API, page de
+l'application), que Caddy n'a pas à masquer. Seules les défaillances que
+Caddy constate en joignant l'upstream mènent à la page de maintenance.
+
+#### Page d'erreur générique
+
+Toute **autre** erreur que Caddy produit lui-même sur un site qui a un
+`upstream` (hors 502, 503 et 504) reçoit une page d'erreur générique,
+`ansible/roles/caddy/files/error.html`, au lieu de la réponse brute de
+Caddy. Comme la page de maintenance, c'est un fichier HTML autonome (styles
+et logo intégrés, aucune requête externe), servi avec les mêmes en-têtes,
+sauf `Retry-After`. Elle est rendue par la directive `templates` : Caddy y
+insère le code et le libellé de l'erreur, et choisit le message selon que le
+code commence par 4 (erreur de la requête) ou non. **Le code HTTP de
+l'erreur est conservé.** Les erreurs renvoyées par l'application ne passent
+pas par cette page non plus.
+
+#### Délais de l'upstream
+
+Le délai de réponse ne porte que sur **l'attente des premiers octets de la
+réponse** (ses en-têtes). Il ne limite pas :
+
+- la durée d'un envoi (téléversement) ni d'un téléchargement : une fois la
+  réponse commencée, le transfert dure le temps qu'il faut ;
+- une connexion WebSocket établie, qui reste ouverte aussi longtemps que
+  l'application et le client la gardent.
+
+Une requête légitime dont l'application met plus de 60 secondes à commencer
+la réponse (traitement long avant le premier octet) reçoit en revanche la
+page de maintenance : donner à ce site un `response_timeout` plus long, ou
+une chaîne vide pour lever la limite.
 
 Toute requête, quel que soit son chemin, reçoit le même fichier (`rewrite`
 vers `/index.html`), avec ces en-têtes :
@@ -106,7 +150,10 @@ de Node.js arrête les services Node.js déclarés et ne les relance pas
 ([nodejs.md](nodejs.md#mise-à-jour-planifiée)) ; ils repartent au redémarrage
 qui suit la mise à jour de l'OS, à 05:00. Entre les deux, les sites dont
 l'upstream est un de ces services affichent la page de maintenance. Pendant
-le redémarrage lui-même, Caddy est arrêté : aucune page ne répond.
+le redémarrage lui-même, Caddy est arrêté : aucune page ne répond. Après
+le démarrage, le déploiement de l'application redémarre son service quand
+une nouvelle version est construite : la page s'affiche le temps de ce
+redémarrage ([runner.md](runner.md#fenêtre-du-dimanche)).
 
 #### Modifier la page
 
@@ -183,6 +230,8 @@ Depuis le poste : `curl -6 -sI https://<nom DNS du site>`.
 - Le défi TLS-ALPN-01 exige que Let's Encrypt joigne le port 443 de l'adresse
   du site : la règle `inbound_rules` du port 443 doit l'autoriser
   (`sources` par défaut `::/0`).
+- Un upstream figé n'est détecté qu'au bout du délai de réponse : chaque
+  visiteur attend jusqu'à 60 secondes avant de voir la page de maintenance.
 - Ajouter un site à une instance neuve ne fonctionne qu'après le passage du
   rôle `network`, qui pose l'adresse dédiée.
 - Le dépôt de l'éditeur doit être joignable en IPv6 depuis la machine, ou

@@ -4,7 +4,9 @@
 #   upstream : service vers lequel relayer (hôte:port) ; vide : page de
 #     maintenance seule ;
 #   stream_close_delay : délai laissé aux connexions longues (WebSocket)
-#     quand Caddy recharge sa configuration, par exemple 5m.
+#     quand Caddy recharge sa configuration, par exemple 5m ;
+#   response_timeout : délai propre au site, à la place de
+#     caddy_upstream_response_timeout.
 caddy_sites: "{{ (services.caddy | default({})).sites | default([]) }}"
 
 # Caddy vient du dépôt officiel de son éditeur : la distribution livre une
@@ -19,5 +21,19 @@ caddy_minimum_version: "2.7"
 # Page de maintenance : un seul fichier HTML autonome (styles et logo dans le
 # fichier, aucune requête externe). Elle est servie, avec le code 503, quand
 # un site n'a pas d'upstream ou que son upstream ne répond pas.
+# Page d'erreur générique, dans le même dossier : un seul fichier, dans
+# lequel Caddy insère le code et le libellé de l'erreur. Elle sert aux
+# erreurs que Caddy produit lui-même, hors 502, 503 et 504.
 caddy_maintenance_dir: /etc/caddy/maintenance
 caddy_maintenance_retry_after: 3600
+
+# Défaillances de l'upstream qui mènent à la page de maintenance :
+#   - arrêté ou injoignable : la connexion échoue (au plus
+#     caddy_upstream_dial_timeout) ;
+#   - figé : il accepte la connexion mais n'envoie aucun début de réponse
+#     dans caddy_upstream_response_timeout.
+# Ce second délai ne limite ni la durée d'un envoi ou d'un téléchargement,
+# ni une connexion WebSocket établie : seulement l'attente des premiers
+# octets de la réponse. Vide : pas de limite.
+caddy_upstream_dial_timeout: 3s
+caddy_upstream_response_timeout: 60s

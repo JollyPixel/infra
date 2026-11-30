@@ -1,0 +1,182 @@
+---
+# Déploiement tiré d'une application Node.js : comptes, dossiers, scripts,
+# unités. Le rôle ne construit rien lui-même : la première construction se
+# lance à la demande, les suivantes à chaque démarrage de l'OS.
+- name: Données du déploiement complètes
+  ansible.builtin.assert:
+    that:
+      - runner_config.name is defined
+      - runner_config.name is match('^[a-z][a-z0-9-]{1,30}$')
+      - runner_config.repository is defined
+      - runner_config.repository is match('^https://')
+      - runner_config.start is defined
+    fail_msg: services.runner attend name (minuscules, chiffres, tirets), repository (https://...) et start.
+    quiet: true
+
+# Un secret manquant ne doit jamais donner un service démarré sans lui.
+- name: Secrets du service fournis par le poste
+  ansible.builtin.assert:
+    that: lookup('ansible.builtin.env', item.value) | length >= 16
+    fail_msg: "Variable {{ item.value }} absente ou trop courte dans l'environnement du poste (.env, KeePass)."
+    quiet: true
+  loop: "{{ runner_secrets | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Compte de construction
+  ansible.builtin.user:
+    name: "{{ runner_build_user }}"
+    home: "{{ runner_root }}/home"
+    create_home: false
+    shell: /usr/sbin/nologin
+    system: true
+    password: "!"
+
+- name: Compte du service
+  ansible.builtin.user:
+    name: "{{ runner_user }}"
+    home: "{{ runner_data }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+    system: true
+    password: "!"
+
+- name: Dossiers du code (au compte de construction, lisibles par le service)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ runner_build_user }}"
+    group: "{{ runner_build_user }}"
+    mode: "0755"
+  loop:
+    - "{{ runner_root }}"
+    - "{{ runner_root }}/releases"
+    - "{{ runner_root }}/pnpm"
+
+- name: Dossier personnel du compte de construction
+  ansible.builtin.file:
+    path: "{{ runner_root }}/home"
+    state: directory
+    owner: "{{ runner_build_user }}"
+    group: "{{ runner_build_user }}"
+    mode: "0700"
+
+- name: Dossiers des données (au compte du service)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ runner_user }}"
+    group: "{{ runner_user }}"
+    mode: "0750"
+  loop: "{{ [runner_data] + (runner_data_dirs | map('regex_replace', '^', runner_data ~ '/') | list) }}"
+
+- name: Dossier de configuration du service
+  ansible.builtin.file:
+    path: "{{ runner_env_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Environnement du service (dont ses secrets)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ runner_env_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Redémarrer l'application
+
+- name: Script de construction
+  ansible.builtin.template:
+    src: build.sh.j2
+    dest: "{{ runner_root }}/build.sh"
+    owner: root
+    group: "{{ runner_build_user }}"
+    mode: "0750"
+    validate: bash -n %s
+
+- name: Commande de déploiement
+  ansible.builtin.template:
+    src: deploy.sh.j2
+    dest: "/usr/local/sbin/{{ runner_name }}-deploy"
+    owner: root
+    group: root
+    mode: "0750"
+    validate: bash -n %s
+
+- name: Modèle du profil AppArmor
+  ansible.builtin.set_fact:
+    runner_apparmor_src: "{{ role_path }}/templates/apparmor.j2"
+
+- name: Profil AppArmor du service
+  ansible.builtin.include_role:
+    name: apparmor
+    tasks_from: profile
+  vars:
+    apparmor_profile_name: "{{ runner_name }}"
+    apparmor_profile_src: "{{ runner_apparmor_src }}"
+
+- name: Unités du service et de son déploiement
+  ansible.builtin.template:
+    src: "{{ item.src }}.j2"
+    dest: "/etc/systemd/system/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: app.service, dest: "{{ runner_name }}.service" }
+    - { src: deploy.service, dest: "{{ runner_name }}-deploy.service" }
+    - { src: deploy.timer, dest: "{{ runner_name }}-deploy.timer" }
+    - { src: deploy-boot.timer, dest: "{{ runner_name }}-deploy-boot.timer" }
+  loop_control:
+    label: "{{ item.dest }}"
+  notify:
+    - Recharger systemd (runner)
+    - Redémarrer l'application
+
+- name: Application immédiate
+  ansible.builtin.meta: flush_handlers
+
+# enabled sans démarrage : le service démarre avec l'OS dès qu'une version
+# est construite ; le déploiement se joue au démarrage de l'OS.
+- name: Service de l'application activé au démarrage
+  ansible.builtin.systemd_service:
+    name: "{{ runner_name }}.service"
+    enabled: true
+  when: not ansible_check_mode
+
+# L'unité de déploiement n'est plus voulue par la cible de démarrage : un lien
+# laissé par une version précédente du rôle est retiré.
+- name: Ancien lien d'activation de l'unité de déploiement
+  ansible.builtin.file:
+    path: "/etc/systemd/system/multi-user.target.wants/{{ runner_name }}-deploy.service"
+    state: absent
+  notify: Recharger systemd (runner)
+
+- name: Déploiement après chaque démarrage de l'OS
+  ansible.builtin.systemd_service:
+    name: "{{ runner_name }}-deploy-boot.timer"
+    enabled: "{{ runner_on_boot }}"
+    state: "{{ 'started' if runner_on_boot else 'stopped' }}"
+  when: not ansible_check_mode
+
+- name: Déploiement périodique
+  ansible.builtin.systemd_service:
+    name: "{{ runner_name }}-deploy.timer"
+    enabled: "{{ runner_timer_enabled }}"
+    state: "{{ 'started' if runner_timer_enabled else 'stopped' }}"
+  when: not ansible_check_mode
+
+- name: Version en service
+  ansible.builtin.stat:
+    path: "{{ runner_root }}/current"
+  register: runner_current
+
+- name: État du déploiement
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Version en service : ' ~ (runner_current.stat.lnk_target | basename) if runner_current.stat.exists
+         else 'Aucune version construite : lancer sudo systemctl start ' ~ runner_name ~ '-deploy' }}

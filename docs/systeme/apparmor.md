@@ -55,6 +55,7 @@ profile caddy /usr/bin/caddy flags=({{ apparmor_mode }},attach_disconnected) {
 | Profil | Rôle | Modèle |
 | --- | --- | --- |
 | `caddy` | `caddy` | `ansible/roles/caddy/templates/apparmor.j2` |
+| `<application>` | `runner` | `ansible/roles/runner/templates/apparmor.j2` ; profil nommé, attaché par l'unité du service (`AppArmorProfile=`), sans chemin d'exécutable ([../services/runner.md](../services/runner.md#confinement-du-service)) |
 
 ## Sortir de l'apprentissage
 
@@ -77,6 +78,7 @@ variable n'est portée par aucune donnée de l'inventaire : la changer revient
 ```bash
 scripts/ansible-spoke site --diff --tags apparmor
 scripts/ansible-spoke site --diff --tags caddy     # repose le profil de Caddy
+scripts/ansible-spoke site --diff --tags runner    # repose le profil de l'application
 ```
 
 ## Pièges

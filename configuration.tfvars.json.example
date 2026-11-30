@@ -117,7 +117,30 @@
           ]
         },
         "nvm": {
-          "services": []
+          "services": [
+            "<application>.service"
+          ]
+        },
+        "runner": {
+          "name": "<application>",
+          "repository": "https://<forge>/<organisation>/<dépôt>.git",
+          "branch": "main",
+          "build": [
+            "<commande de construction>"
+          ],
+          "workdir": "<dossier du service dans le dépôt>",
+          "start": "<fichier de démarrage>",
+          "environment": {
+            "HOST": "127.0.0.1",
+            "PORT": "3000",
+            "<VARIABLE>": "<valeur non secrète>"
+          },
+          "secrets": {
+            "<VARIABLE SECRÈTE>": "<nom de la variable du .env du poste>"
+          },
+          "data_dirs": [
+            "<dossier de données>"
+          ]
         }
       }
     }

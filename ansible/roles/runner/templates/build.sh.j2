@@ -1,0 +1,65 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Sous le compte {{ runner_build_user }} : récupère la branche, construit la
+# version dans son propre dossier, puis bascule le lien `current`. La version
+# en service n'est pas touchée pendant la construction.
+#   build.sh [branche ou commit]     (défaut : {{ runner_branch }})
+set -euo pipefail
+
+REF="${1:-{{ runner_branch }}}"
+ROOT="{{ runner_root }}"
+REPO="$ROOT/repo.git"
+export HOME="$ROOT/home"
+export PNPM_HOME="$ROOT/pnpm"
+export PATH="$ROOT/pnpm/bin:{{ runner_node_bin }}:/usr/local/bin:/usr/bin:/bin"
+export CI=true
+
+if [ ! -d "$REPO" ]; then
+  git clone --bare {{ runner_repository | quote }} "$REPO"
+fi
+git -C "$REPO" fetch --prune origin "+refs/heads/*:refs/heads/*"
+SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}")
+RELEASE="$ROOT/releases/$SHA"
+
+if [ -f "$RELEASE/.built" ] && [ "$(readlink "$ROOT/current" 2>/dev/null || true)" = "$RELEASE" ]; then
+  echo "Version $SHA déjà construite et en service."
+  exit 0
+fi
+
+# Une construction interrompue laisse un dossier incomplet : on repart de zéro.
+if [ -d "$RELEASE" ] && [ ! -f "$RELEASE/.built" ]; then
+  git -C "$REPO" worktree remove --force "$RELEASE" 2>/dev/null || rm -rf "$RELEASE"
+  git -C "$REPO" worktree prune
+fi
+[ -d "$RELEASE" ] || git -C "$REPO" worktree add --detach "$RELEASE" "$SHA"
+cd "$RELEASE"
+
+# Gestionnaire de paquets : la version demandée par le dépôt (champ
+# packageManager), prise au registre npm.
+MANAGER=$(node -p "(require('./package.json').packageManager || '').split('+')[0]")
+if [ -n "$MANAGER" ] && [ "${MANAGER%%@*}" = pnpm ]; then
+  WANTED="${MANAGER#pnpm@}"
+  if [ "$(pnpm --version 2>/dev/null || true)" != "$WANTED" ]; then
+    echo "Installation de pnpm $WANTED."
+    npm install --global --prefix "$ROOT/pnpm" --no-fund --no-audit "pnpm@$WANTED"
+  fi
+fi
+
+{% for command in runner_build %}
+echo "+ {{ command }}"
+{{ command }}
+{% endfor %}
+
+touch "$RELEASE/.built"
+ln -sfn "$RELEASE" "$ROOT/current.next"
+mv -Tf "$ROOT/current.next" "$ROOT/current"
+echo "$SHA est la version en service."
+
+# Anciennes versions : les {{ runner_releases_keep }} plus récentes sont gardées.
+ls -1dt "$ROOT"/releases/*/ 2>/dev/null | tail -n +{{ runner_releases_keep | int + 1 }} | while read -r OLD; do
+  OLD="${OLD%/}"
+  [ "$OLD" = "$RELEASE" ] && continue
+  echo "Retrait de l'ancienne version $(basename "$OLD")."
+  git -C "$REPO" worktree remove --force "$OLD" 2>/dev/null || rm -rf "$OLD"
+done
+git -C "$REPO" worktree prune

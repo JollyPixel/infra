@@ -20,6 +20,22 @@
 		status 503
 	}
 }
+
+# Page d'erreur générique : fichier unique, dans lequel Caddy insère le code et
+# le libellé de l'erreur (gabarit, sans script). Le code HTTP est conservé.
+(error_page) {
+	root * {{ caddy_maintenance_dir }}
+	rewrite * /error.html
+	header {
+		Cache-Control "no-store"
+		-Server
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+	templates
+	file_server {
+		status {err.status_code}
+	}
+}
 {% for site in caddy_sites %}
 {% set target = network_address[site.address_role] %}
 
@@ -36,16 +52,29 @@
 		-Server
 	}
 {% if site.upstream | default('') %}
-	reverse_proxy {{ site.upstream }}{% if site.stream_close_delay | default('') %} {
+{% set response_timeout = site.response_timeout | default(caddy_upstream_response_timeout) %}
+	reverse_proxy {{ site.upstream }} {
+{% if site.stream_close_delay | default('') %}
 		stream_close_delay {{ site.stream_close_delay }}
-	}
 {% endif %}
+		transport http {
+			dial_timeout {{ caddy_upstream_dial_timeout }}
+{% if response_timeout %}
+			response_header_timeout {{ response_timeout }}
+{% endif %}
+		}
+	}
 
-	# Upstream arrêté ou injoignable : page de maintenance.
+	# Erreurs produites par Caddy lui-même (celles de l'application sont
+	# transmises telles quelles) : upstream arrêté, injoignable ou figé, page
+	# de maintenance ; toute autre erreur, page d'erreur générique.
 	handle_errors {
 		@down expression `{err.status_code} in [502, 503, 504]`
 		handle @down {
 			import maintenance
+		}
+		handle {
+			import error_page
 		}
 	}
 {% else %}

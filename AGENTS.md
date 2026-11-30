@@ -105,15 +105,17 @@ rôle a un tag de son nom : `scripts/ansible-spoke site --diff --tags <rôle>`.
 | `console` | mot de passe du compte d'administration, pour la console série du fournisseur | [SSH et console](docs/systeme/ssh-console.md) |
 | `tools` | outils de base : diagnostic réseau et système, transfert, édition ; aucune version fixée, pas de compilateur | [outils](docs/systeme/outils.md) |
 | `hardening` | noyau, modules, limites et images mémoire, audit, sessions, bannières, droits, clavier, fuseau, mises à jour de sécurité | [durcissement](docs/systeme/durcissement.md) |
+| `swap` | espace d'échange en fichier sur le disque local (pas de LVM), `vm.swappiness` | [swap](docs/systeme/swap.md) |
 | `auto_update` | mise à jour complète de l'OS chaque dimanche à 05:00 (Europe/Paris), puis redémarrage | [mises à jour](docs/systeme/mises-a-jour.md) |
 | `journald` | journal systemd persistant, compressé, borné en taille et en durée | [journaux](docs/systeme/journaux.md) |
 | `logrotate` | rotation des journaux texte : taille maximale, passage horaire, compression zstd | [journaux](docs/systeme/journaux.md) |
 | `apparmor` | socle AppArmor et mode des profils de service (`complain` par défaut) | [AppArmor](docs/systeme/apparmor.md) |
 | `clamav` | antivirus : signatures à jour, analyse planifiée, sans démon résident | [antivirus](docs/systeme/antivirus.md) |
-| `wireguard` | tunnel d'administration | [WireGuard](docs/reseau/wireguard.md) |
+| `wireguard` | tunnel d'administration (si l'instance déclare `vars.wireguard`) | [WireGuard](docs/reseau/wireguard.md) |
 | `firewall` | pare-feu nftables de l'OS | [pare-feu](docs/reseau/pare-feu.md) |
-| `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance, profil AppArmor | [Caddy](docs/services/caddy.md) |
+| `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance (upstream arrêté, injoignable ou figé), profil AppArmor | [Caddy](docs/services/caddy.md) |
 | `nvm` | Node.js par nvm, sous un compte sans privilège ; mise à jour le dimanche à 04:30, services Node.js arrêtés jusqu'au redémarrage de 05:00 | [Node.js](docs/services/nodejs.md) |
+| `runner` | déploiement tiré de l'application : la machine clone, construit et bascule, à chaque démarrage de l'OS ou à la demande ; deux comptes sans privilège, service confiné (si l'instance déclare `vars.runner`) | [déploiement de l'application](docs/services/runner.md) |
 
 Fonctionnement d'Ansible (inventaire, variables d'hôte, wrapper) :
 [docs/deploiement/ansible.md](docs/deploiement/ansible.md).
@@ -191,10 +193,36 @@ Conventions des rôles :
   l'OS ajoute l'adresse de destination (`address_role` d'une règle). Les deux
   viennent des mêmes `inbound_rules` de l'inventaire.
 - **Fenêtre de maintenance du dimanche** (heure de Paris) : à 04:30, la mise
-  à jour de Node.js arrête les services Node.js (`vars.nvm.services`) sans
-  les relancer ; à 05:00, la mise à jour de l'OS redémarre la machine, et ils
-  repartent. Entre les deux, Caddy sert sa page de maintenance (503)
+  à jour de Node.js arrête les services Node.js (`vars.nvm.services`, où
+  figure le service de l'application) sans les relancer ; à 05:00, la mise à
+  jour de l'OS redémarre la machine, ils repartent, et l'application est
+  reconstruite sur la dernière version de sa branche. Entre les deux, Caddy
+  sert sa page de maintenance (503)
   ([docs/systeme/mises-a-jour.md](docs/systeme/mises-a-jour.md#calendrier-des-tâches-planifiées)).
+- **Déploiement de l'application** (rôle `runner`) : tiré par la machine,
+  sans agent, sans port ouvert ni secret dans le dépôt de code (dépôt public,
+  cloné en HTTPS). Il se joue à chaque démarrage de l'OS, ou à la demande par
+  `sudo systemctl start <application>-deploy` ; un commit précis se déploie
+  par `sudo <application>-deploy <commit>`, jusqu'au déploiement suivant. Le
+  minuteur est posé mais désactivé. **Le rôle ne construit rien** : une
+  instance neuve demande un premier déploiement à la demande. La version
+  précédente reste sur le disque pour un retour arrière
+  ([docs/services/runner.md](docs/services/runner.md)).
+- **Secrets de l'application** : `vars.runner.secrets` ne porte que des noms
+  de variables du `.env` (lues dans KeePass, par exemple
+  `APP_MASTER_PASSWORD`) ; le rôle refuse une valeur absente ou de moins de
+  16 caractères, et le service ne démarre jamais sans son fichier
+  d'environnement. `scripts/tofu-spoke` retire ces variables,
+  `scripts/ansible-spoke` les garde.
+- **Page de maintenance** : Caddy la sert pour un upstream arrêté,
+  injoignable (3 s) ou figé (aucun début de réponse en 60 s) ; une erreur
+  renvoyée par l'application elle-même est transmise telle quelle
+  ([docs/services/caddy.md](docs/services/caddy.md#page-de-maintenance)).
+- **Mémoire et disque.** La construction de l'application tourne à côté du
+  service ; un fichier d'échange (rôle `swap`) évite qu'un pic fasse tuer un
+  service. La machine n'a pas de LVM : tout, versions de l'application et
+  fichier d'échange compris, tient sur la partition racine. Aucune
+  sauvegarde des données de l'application.
 - **HTTP n'est pas exposé.** Caddy obtient ses certificats par le port 443
   (défi TLS-ALPN-01) : pas de port 80, pas de redirection HTTP vers HTTPS.
 - **AppArmor est en apprentissage** pour les profils de service : rien n'est

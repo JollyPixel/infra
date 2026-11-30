@@ -68,6 +68,15 @@
     group: caddy
     mode: "0640"
 
+# Copiée telle quelle : ses accolades sont un gabarit de Caddy, pas d'Ansible.
+- name: Page d'erreur générique
+  ansible.builtin.copy:
+    src: error.html
+    dest: "{{ caddy_maintenance_dir }}/error.html"
+    owner: root
+    group: caddy
+    mode: "0640"
+
 # Le profil AppArmor de Caddy vit dans ce rôle ; il est posé par le rôle
 # apparmor, avant toute (re)mise en service.
 - name: Modèle du profil AppArmor

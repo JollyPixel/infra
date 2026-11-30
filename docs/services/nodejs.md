@@ -14,7 +14,8 @@ stable**, `/srv/node/current`, jamais par un dossier de version.
 
 `vars.nvm.services` de l'instance, lu sous `services.nvm.services`
 (`nvm_services`) : les unités systemd qui utilisent Node.js, par exemple
-`["mon-app.service"]`. Elles sont arrêtées avant la mise à jour planifiée et
+`["<application>.service"]` pour le service posé par le rôle `runner`
+([runner.md](runner.md)). Elles sont arrêtées avant la mise à jour planifiée et
 relancées par le filet de sécurité décrit plus bas. Liste vide ou absente :
 aucun service déclaré.
 

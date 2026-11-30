@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Application {{ runner_name }}
+After=network-online.target
+Wants=network-online.target
+# Pas de version construite, pas de démarrage.
+ConditionPathExists={{ runner_root }}/current/{{ runner_workdir }}
+# Sans son fichier d'environnement (secrets), le service ne démarre pas.
+ConditionPathExists={{ runner_env_file }}
+
+[Service]
+Type=simple
+User={{ runner_user }}
+Group={{ runner_user }}
+WorkingDirectory={{ runner_root }}/current/{{ runner_workdir }}
+EnvironmentFile={{ runner_env_file }}
+Environment=NODE_ENV=production
+ExecStart={{ runner_node_bin }}/node {{ runner_start }}
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30
+SyslogIdentifier={{ runner_name }}
+{% if runner_memory_max %}
+MemoryMax={{ runner_memory_max }}
+{% endif %}
+
+# Confinement : le service lit son code, écrit dans ses données, rien d'autre.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths={{ runner_data }}
+AppArmorProfile=-{{ runner_name }}
+
+[Install]
+WantedBy=multi-user.target

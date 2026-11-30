@@ -23,12 +23,16 @@ Tout ce qui concerne l'organisation GitHub JollyPixel est sous le groupe racine
 | `JOLLYPIXEL/ORG/TIER0/SCW/secret` | titulaire | clé secrète d'**organisation** | `SCW_SECRET_KEY_ORG` |
 | `JOLLYPIXEL/ORG/TIER0/SCW/organization` | nom de l'organisation | UUID de l'organisation | — |
 | `JOLLYPIXEL/DEV/VPS/OS/admin` | compte d'administration | mot de passe du compte, pour la console série uniquement | `ADMIN_CONSOLE_PASSWORD` |
+| `JOLLYPIXEL/DEV/VPS/APP/master` | libellé du secret | mot de passe maître de l'application, posé dans son environnement par le rôle `runner` | `APP_MASTER_PASSWORD` |
 | `JOLLYPIXEL/DEV/VPS/VPN/<pair>` | nom du pair | clé privée WireGuard du pair ; fichier de tunnel en pièce jointe | — |
 | `JOLLYPIXEL/GIT/github` | login GitHub | jeton fine-grained limité au dépôt `infra` | `GITHUB_TOKEN` |
 | `SSH/p384` (hors groupe) | login | phrase de passe de la clé SSH personnelle ; attribut `path` | `SSH_KEY_PASSPHRASE`, `SSH_KEY_PATH` |
 
 Le mot de passe de console (`OS/admin`) doit compter au moins 16 caractères :
-le rôle Ansible `console` refuse une valeur plus courte.
+le rôle Ansible `console` refuse une valeur plus courte. Il en va de même
+pour le mot de passe maître de l'application (`APP/master`) : le rôle
+`runner` refuse tout secret de l'application de moins de 16 caractères
+([../services/runner.md](../services/runner.md#secrets)).
 
 ## Conventions
 
@@ -98,6 +102,23 @@ Settings > Developer settings > Fine-grained tokens, limité au dépôt `infra`,
 à faire approuver par l'organisation), la ranger avec `kp edit -p`, vérifier
 par un `plan`, puis révoquer l'ancienne. Ce renouvellement est prévu à la
 livraison, pas pendant le build.
+
+## Ajouter ou changer un secret de l'application
+
+Un secret de l'application suit le même chemin que `APP/master` :
+
+1. une entrée sous `JOLLYPIXEL/DEV/VPS/APP/` (`kp add -p`, ou `kp edit -p`
+   pour la remplacer) ;
+2. pour un nouveau secret : une ligne dans le bloc `kp-env` du `.env` et de
+   `.env.example` (`<VARIABLE>="${KP_SPOKE}/APP/<entrée>"`), et son nom de
+   variable dans `vars.runner.secrets` de l'inventaire ;
+3. `scripts/ansible-spoke site --diff --tags runner` : le fichier
+   d'environnement du service est réécrit, le service redémarré.
+
+Changer le mot de passe maître d'une application déjà en service peut
+demander une opération propre à l'application (données chiffrées avec
+l'ancien) : à vérifier auprès de son exploitant avant de remplacer la
+valeur.
 
 ## Changer le mot de passe de console
 

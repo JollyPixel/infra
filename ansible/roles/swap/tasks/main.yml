@@ -1,0 +1,60 @@
+---
+- name: Fichier d'échange en place
+  ansible.builtin.stat:
+    path: "{{ swap_file }}"
+  register: swap_current
+
+# Une taille différente impose de recréer le fichier : il est d'abord retiré
+# du service.
+- name: Désactivation du fichier d'échange à redimensionner
+  ansible.builtin.command: swapoff {{ swap_file }}
+  when: swap_current.stat.exists and swap_current.stat.size != (swap_size_mb | int) * 1048576
+  changed_when: true
+  failed_when: false
+
+- name: Création du fichier d'échange
+  ansible.builtin.command: dd if=/dev/zero of={{ swap_file }} bs=1M count={{ swap_size_mb | int }} status=none
+  when: not swap_current.stat.exists or swap_current.stat.size != (swap_size_mb | int) * 1048576
+  changed_when: true
+  register: swap_created
+
+- name: Droits du fichier d'échange
+  ansible.builtin.file:
+    path: "{{ swap_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode
+
+- name: Formatage du fichier d'échange  # noqa: no-handler
+  ansible.builtin.command: mkswap {{ swap_file }}
+  when: swap_created is changed
+  changed_when: true
+
+- name: Déclaration dans fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^{{ swap_file | regex_escape }}\s'
+    line: "{{ swap_file }} none swap sw 0 0"
+
+- name: Fichiers d'échange actifs
+  ansible.builtin.command: swapon --noheadings --show=NAME
+  register: swap_active
+  changed_when: false
+  check_mode: false
+
+- name: Activation du fichier d'échange
+  ansible.builtin.command: swapon {{ swap_file }}
+  when: swap_file not in swap_active.stdout_lines and not ansible_check_mode
+  changed_when: true
+
+- name: Recours à l'échange sous pression seulement
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/81-swap.conf
+    content: |
+      # Géré par Ansible (rôle swap).
+      vm.swappiness = {{ swap_swappiness }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Appliquer sysctl (swap)

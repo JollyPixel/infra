@@ -9,7 +9,7 @@ VPS infrastructure setup
 | `configuration.tfvars.json` | inventaire : la seule donnée de l'infrastructure (projet, domaines, clés SSH, IP, DNS, instances) ; confidentiel, local au poste, jamais versionné |
 | `configuration.tfvars.json.example` | modèle de l'inventaire |
 | `terraform/` | stack OpenTofu : projet Scaleway, clés SSH, IP flexibles, security groups, instances, cloud-init |
-| `ansible/` | stack Ansible : un rôle par couche (réseau, NAT64, sshd, console série, outils, durcissement, mises à jour, journaux, AppArmor, antivirus, WireGuard, pare-feu, Caddy, Node.js) |
+| `ansible/` | stack Ansible : un rôle par couche (réseau, NAT64, sshd, console série, outils, durcissement, mises à jour, journaux, AppArmor, antivirus, WireGuard, pare-feu, Caddy, Node.js, espace d'échange, déploiement de l'application) |
 | `docs/` | documentation par thème : poste, secrets, déploiement, réseau, système, services, exploitation |
 | `scripts/` | `tofu-spoke` (wrapper OpenTofu), `ansible-spoke` (wrapper Ansible), `kp-project-key` |
 | `.env.example` | modèle du `.env` local (jamais versionné) |
@@ -27,6 +27,7 @@ Les deux stacks se gèrent séparément. `terraform/` produit ce dont `ansible/`
 | [docs/poste/acces.md](docs/poste/acces.md) | tunnel WireGuard côté poste, fichier hosts, connexion SSH |
 | [docs/secrets/keepass.md](docs/secrets/keepass.md) | arborescence et conventions des secrets |
 | [docs/exploitation/state-et-reprise.md](docs/exploitation/state-et-reprise.md) | premier déploiement, state, reprise sur un autre poste |
+| [docs/services/runner.md](docs/services/runner.md) | déploiement de l'application : tiré par la machine, à chaque démarrage ou à la demande |
 | [docs/exploitation/modifications.md](docs/exploitation/modifications.md) | modifications courantes |
 
 ## Utilisation

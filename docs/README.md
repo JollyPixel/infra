@@ -25,7 +25,7 @@ local.
 | Document | Contenu |
 | --- | --- |
 | [secrets/keepass.md](secrets/keepass.md) | arborescence et conventions de KeePass, deux clés Scaleway, `scripts/kp-project-key`, renouvellements |
-| [secrets/env.md](secrets/env.md) | variables du `.env`, bloc `kp-env`, ce que chaque wrapper garde ou retire |
+| [secrets/env.md](secrets/env.md) | variables du `.env` (dont les secrets de l'application), bloc `kp-env`, ce que chaque wrapper garde ou retire |
 
 ## Déploiement
 
@@ -50,6 +50,7 @@ local.
 | --- | --- |
 | [systeme/ssh-console.md](systeme/ssh-console.md) | rôles `sshd` et `console` : sshd par clé, mot de passe pour la console série |
 | [systeme/outils.md](systeme/outils.md) | rôle `tools` : outils de base de diagnostic, transfert et édition |
+| [systeme/swap.md](systeme/swap.md) | rôle `swap` : espace d'échange en fichier (pas de LVM), taille et `vm.swappiness` |
 | [systeme/durcissement.md](systeme/durcissement.md) | rôle `hardening` : noyau, modules, limites et images mémoire, audit, sessions, bannières, droits, clavier, fuseau, mises à jour de sécurité |
 | [systeme/mises-a-jour.md](systeme/mises-a-jour.md) | rôle `auto_update` : mise à jour complète le dimanche à 05:00 (Paris), redémarrage, calendrier des tâches planifiées |
 | [systeme/journaux.md](systeme/journaux.md) | rôles `journald` et `logrotate` : journal systemd borné, rotation horaire par taille, compression zstd |
@@ -60,8 +61,9 @@ local.
 
 | Document | Contenu |
 | --- | --- |
-| [services/caddy.md](services/caddy.md) | rôle `caddy` : dépôt de l'éditeur, HTTPS seul par TLS-ALPN-01, page de maintenance, relance après échec, profil AppArmor |
+| [services/caddy.md](services/caddy.md) | rôle `caddy` : dépôt de l'éditeur, HTTPS seul par TLS-ALPN-01, page de maintenance (upstream arrêté, injoignable ou figé), délais de l'upstream, relance après échec, profil AppArmor |
 | [services/nodejs.md](services/nodejs.md) | rôle `nvm` : version majeure tenue par Ansible, lien stable `/srv/node/current`, paquets de la distribution écartés, mise à jour du dimanche services arrêtés, nettoyage des anciennes versions |
+| [services/runner.md](services/runner.md) | rôle `runner` : déploiement tiré de l'application, deux comptes, `vars.runner`, secrets, déclenchements, commit précis, retour arrière, confinement, fenêtre du dimanche, limites |
 
 ## Exploitation
 

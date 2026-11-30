@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Déploiement de {{ runner_name }} (dernière version de {{ runner_branch }})
+After=network-online.target systemd-resolved.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/{{ runner_name }}-deploy
+TimeoutStartSec={{ runner_timeout }}
+Nice=10
+SyslogIdentifier={{ runner_name }}-deploy

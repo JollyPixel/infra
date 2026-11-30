@@ -1,0 +1,62 @@
+---
+# Déploiement « tiré » d'une application : la machine va chercher le code,
+# le construit et bascule sur la nouvelle version. Rien n'entre de
+# l'extérieur : pas d'agent, pas de port, pas de secret du dépôt de code.
+#
+# Données : services.runner de l'inventaire.
+#   name        : nom de l'application (service, comptes, dossiers) ;
+#   repository  : URL de clonage (dépôt public, HTTPS) ;
+#   branch      : branche déployée (défaut : main) ;
+#   build       : commandes de construction, jouées dans la version ;
+#   workdir     : dossier de travail du service, relatif à la version ;
+#   start       : arguments passés à Node.js pour démarrer le service ;
+#   environment : variables d'environnement non secrètes du service ;
+#   secrets     : variables secrètes du service ; chaque valeur est le NOM
+#                 d'une variable d'environnement du poste (.env, KeePass) ;
+#   data_dirs   : dossiers de données, relatifs au dossier de données.
+runner_config: "{{ services.runner | default({}) }}"
+runner_name: "{{ runner_config.name }}"
+runner_repository: "{{ runner_config.repository }}"
+runner_branch: "{{ runner_config.branch | default('main') }}"
+runner_build: "{{ runner_config.build | default([]) }}"
+runner_workdir: "{{ runner_config.workdir | default('.') }}"
+runner_start: "{{ runner_config.start }}"
+runner_environment: "{{ runner_config.environment | default({}) }}"
+runner_secrets: "{{ runner_config.secrets | default({}) }}"
+runner_data_dirs: "{{ runner_config.data_dirs | default([]) }}"
+
+# Deux comptes sans privilège : celui qui construit possède le code, celui
+# qui exécute le service ne peut que le lire. Une application compromise ne
+# peut pas réécrire son propre code.
+runner_user: "{{ runner_name }}"
+runner_build_user: "{{ runner_name }}-build"
+
+runner_root: "/opt/{{ runner_name }}"
+runner_data: "/var/lib/{{ runner_name }}"
+runner_env_file: "/etc/{{ runner_name }}/{{ runner_name }}.env"
+
+# Node.js : toujours par le lien stable du rôle nvm.
+runner_node_bin: "{{ nvm_current | default('/srv/node/current') }}/bin"
+
+# Versions construites gardées sur le disque (la version en service comprise) :
+# la précédente permet un retour arrière.
+runner_releases_keep: 2
+
+# Durée maximale d'un déploiement (clonage, dépendances, construction).
+runner_timeout: 45min
+# Mémoire maximale du service (vide : pas de limite).
+runner_memory_max: ""
+
+# Déclenchement :
+#   - à chaque démarrage de l'OS (runner_on_boot) : la mise à jour
+#     hebdomadaire redémarre la machine, qui déploie alors la dernière
+#     version de la branche ;
+#   - à la demande : systemctl start {{ '{{' }} runner_name {{ '}}' }}-deploy ;
+#   - par minuteur (runner_timer_enabled) : posé mais désactivé par défaut.
+runner_on_boot: true
+# Délai après le démarrage : le réseau et la résolution des noms sont prêts,
+# et le service a déjà redémarré sur la version en place.
+runner_boot_delay: 2min
+runner_timer_enabled: false
+runner_timer_calendar: "*-*-* 06:30:00"
+runner_timer_timezone: Europe/Paris

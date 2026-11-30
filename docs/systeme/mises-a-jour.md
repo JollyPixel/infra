@@ -100,11 +100,15 @@ Heures de Paris.
 | `clamav-scan` | `clamav` | dimanche 03:00, heure de Paris |
 | `nvm-node-update` | `nvm` | dimanche 04:30 : arrêt des services Node.js, mise à jour de Node.js, **sans relance** (20 minutes au plus) |
 | **`auto-update`** | `auto_update` | **dimanche 05:00**, redémarrage quelques minutes plus tard : les services repartent |
+| `<application>-deploy` | `runner` | **à chaque démarrage de l'OS**, donc après le redémarrage du dimanche : construction de la dernière version de la branche et bascule (45 minutes au plus) ; minuteur quotidien posé mais désactivé |
 | `nvm-services-start` | `nvm` | dimanche 06:00, seulement si des services Node.js sont déclarés : relance si la machine n'a pas redémarré |
 
 Le dimanche, de 04:30 au redémarrage qui suit 05:00, les services Node.js
 sont arrêtés et Caddy affiche sa page de maintenance
-([../services/caddy.md](../services/caddy.md#page-de-maintenance)).
+([../services/caddy.md](../services/caddy.md#page-de-maintenance)). Au
+démarrage, l'application repart sur sa version en place, puis est
+redémarrée sur la nouvelle version dès que sa construction a réussi
+([../services/runner.md](../services/runner.md#fenêtre-du-dimanche)).
 L'analyse antivirus commence à 03:00 ; une analyse encore en
 cours à l'heure du redémarrage est interrompue, et reprend le dimanche
 suivant.
@@ -150,7 +154,8 @@ installer : `apt list --upgradable`.
   peut retenir quelques jours un paquet en cours de diffusion ; il passe une
   semaine suivante.
 - **Après redémarrage**, les services se relancent seuls (sshd, nftables,
-  WireGuard, Caddy, et les services Node.js activés au démarrage). Une mise à jour qui casserait l'un d'eux, sshd ou
+  WireGuard, Caddy, et les services Node.js activés au démarrage) ; le
+  déploiement de l'application se lance aussi. Une mise à jour qui casserait l'un d'eux, sshd ou
   WireGuard surtout, laisse la console série du fournisseur comme accès de
   secours.
 - Ansible ne fixe aucune version : ce rôle n'installe ni ne retient aucun

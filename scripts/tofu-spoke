@@ -56,7 +56,7 @@ if [ -n "${ADMIN_CONSOLE_PASSWORD:-}" ]; then
   TF_VAR_admin_password_hash=$(printf '%s' "$ADMIN_CONSOLE_PASSWORD" | openssl passwd -6 -salt "$SALT" -stdin)
   export TF_VAR_admin_password_hash
 fi
-unset ADMIN_CONSOLE_PASSWORD GITHUB_TOKEN SSH_KEY_PASSPHRASE
+unset ADMIN_CONSOLE_PASSWORD APP_MASTER_PASSWORD GITHUB_TOKEN SSH_KEY_PASSPHRASE
 unset SCW_PROFILE SCW_DEFAULT_PROJECT_ID SCW_DEFAULT_REGION SCW_DEFAULT_ZONE
 export SCW_CONFIG_PATH="$CODE/.terraform/scw-config-disabled.yaml"
 [ ! -e "$SCW_CONFIG_PATH" ] || die "$SCW_CONFIG_PATH doit rester inexistant (neutralisation du profil scw)"

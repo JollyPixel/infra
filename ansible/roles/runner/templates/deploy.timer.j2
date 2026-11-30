@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# Déploiement périodique : posé, mais activé seulement si
+# runner_timer_enabled est vrai.
+[Unit]
+Description=Déploiement périodique de {{ runner_name }}
+
+[Timer]
+OnCalendar={{ runner_timer_calendar }} {{ runner_timer_timezone }}
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target
