@@ -95,10 +95,12 @@ qui :
 3. lance `nvm-node-update` sous le compte `node` (`runuser`) ;
 4. affiche la version désormais en service.
 
-**Rien n'est relancé.** Les services repartent au redémarrage de la machine
-qui suit la mise à jour de l'OS, le dimanche à 05:00
-([../systeme/mises-a-jour.md](../systeme/mises-a-jour.md)). Ils doivent donc
-être activés au démarrage (`enabled`). Pendant cette fenêtre, Caddy affiche
+**Rien n'est relancé.** Les services repartent après le redémarrage de la
+machine qui suit la mise à jour de l'OS, le dimanche à 05:00
+([../systeme/mises-a-jour.md](../systeme/mises-a-jour.md)) : un service
+déployé par le rôle `runner` est démarré par son déploiement
+([runner.md](runner.md)) ; tout autre service doit être activé au démarrage
+(`enabled`). Pendant cette fenêtre, Caddy affiche
 sa page de maintenance aux visiteurs des sites concernés
 ([caddy.md](caddy.md#page-de-maintenance)).
 
@@ -116,7 +118,8 @@ l'étape 2, n'est relancé par personne.
 - désigner `/srv/node/current/bin/node` (ou un binaire de
   `/srv/node/current/bin/`), jamais `/srv/node/.nvm/versions/node/v…` : ce
   dossier disparaît à la mise à jour suivante ;
-- activer l'unité au démarrage (`WantedBy=multi-user.target`) ;
+- activer l'unité au démarrage (`WantedBy=multi-user.target`), sauf si le
+  rôle `runner` la démarre ;
 - la déclarer dans `vars.nvm.services` de l'instance, puis
   `scripts/tofu-spoke apply` et `--tags nvm`.
 

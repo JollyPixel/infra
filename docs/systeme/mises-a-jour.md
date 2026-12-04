@@ -154,8 +154,9 @@ installer : `apt list --upgradable`.
   peut retenir quelques jours un paquet en cours de diffusion ; il passe une
   semaine suivante.
 - **Après redémarrage**, les services se relancent seuls (sshd, nftables,
-  WireGuard, Caddy, et les services Node.js activés au démarrage) ; le
-  déploiement de l'application se lance aussi. Une mise à jour qui casserait l'un d'eux, sshd ou
+  WireGuard, Caddy). L'application, elle, ne démarre pas avec l'OS : Caddy
+  sert la page de maintenance jusqu'à ce que son déploiement la démarre, à
+  jour ou telle quelle. Une mise à jour qui casserait l'un d'eux, sshd ou
   WireGuard surtout, laisse la console série du fournisseur comme accès de
   secours.
 - Ansible ne fixe aucune version : ce rôle n'installe ni ne retient aucun

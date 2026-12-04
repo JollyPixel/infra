@@ -50,13 +50,15 @@ runner_memory_max: ""
 # Déclenchement :
 #   - à chaque démarrage de l'OS (runner_on_boot) : la mise à jour
 #     hebdomadaire redémarre la machine, qui déploie alors la dernière
-#     version de la branche ;
+#     version de la branche. Le service ne démarre pas avec l'OS : c'est le
+#     déploiement qui le démarre, à jour ou tel quel ; d'ici là Caddy sert la
+#     page de maintenance ;
 #   - à la demande : systemctl start {{ '{{' }} runner_name {{ '}}' }}-deploy ;
 #   - par minuteur (runner_timer_enabled) : posé mais désactivé par défaut.
 runner_on_boot: true
 # Délai après le démarrage : le réseau et la résolution des noms sont prêts,
 # et le service a déjà redémarré sur la version en place.
-runner_boot_delay: 2min
+runner_boot_delay: 30s
 runner_timer_enabled: false
 runner_timer_calendar: "*-*-* 06:30:00"
 runner_timer_timezone: Europe/Paris

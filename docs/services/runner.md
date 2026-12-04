@@ -118,7 +118,7 @@ Hors inventaire, dans `ansible/roles/runner/defaults/main.yml`.
 | `runner_timeout` | `45min` | durée maximale d'un déploiement lancé par l'unité (clonage, dépendances, construction) |
 | `runner_memory_max` | vide | `MemoryMax` du service ; vide : pas de limite |
 | `runner_on_boot` | `true` | déploiement à chaque démarrage de l'OS |
-| `runner_boot_delay` | `2min` | délai entre le démarrage et le déploiement |
+| `runner_boot_delay` | `30s` | délai entre le démarrage et le déploiement |
 | `runner_timer_enabled` | `false` | déploiement périodique |
 | `runner_timer_calendar` | `*-*-* 06:30:00` | échéance du minuteur (format `OnCalendar`, sans fuseau) |
 | `runner_timer_timezone` | `Europe/Paris` | fuseau ajouté à l'échéance |
@@ -136,7 +136,9 @@ Hors inventaire, dans `ansible/roles/runner/defaults/main.yml`.
 6. pose les trois unités et recharge systemd ; un changement du fichier
    d'environnement ou des unités redémarre le service **s'il tourne**
    (`systemctl try-restart`) ;
-7. active `<application>.service` au démarrage, sans le démarrer ;
+7. **n'active pas** `<application>.service` au démarrage : c'est le
+   déploiement qui le démarre (il est activé seulement si `runner_on_boot`
+   est faux) ;
 8. active ou non `<application>-deploy.service` au démarrage
    (`runner_on_boot`), et le minuteur (`runner_timer_enabled`) ;
 9. affiche la version en service, ou la commande du premier déploiement.
@@ -149,12 +151,20 @@ Hors inventaire, dans `ansible/roles/runner/defaults/main.yml`.
 | À la demande | `sudo systemctl start <application>-deploy` | — |
 | Minuteur | `<application>-deploy.timer`, chaque jour à 06:30 (Paris) | posé, **désactivé** |
 
-**Au démarrage de l'OS**, le service de l'application démarre aussitôt sur
-la version en place, pendant que le déploiement cherche la dernière version
-de la branche ; il n'est redémarré qu'à la fin d'une construction réussie.
-Le déploiement est lancé par un minuteur, deux minutes après le démarrage
+**Au démarrage de l'OS**, l'application ne démarre pas d'elle-même : Caddy
+sert la page de maintenance. Le déploiement cherche la dernière version de la
+branche, la construit si elle a changé, puis démarre le service : la nouvelle
+version, ou la version en place si rien n'a changé. Si la mise à niveau
+échoue (forge injoignable, construction en erreur), la version en place est
+démarrée quand même, et le déploiement se termine en échec dans le journal.
+Le déploiement est lancé par un minuteur, 30 secondes après le démarrage
 (`runner_boot_delay`), et non par la cible de démarrage : le démarrage de
 l'OS n'attend pas la fin de la construction.
+La page de maintenance reste donc affichée après un démarrage : environ
+1 minute quand la version n'a pas changé, 3 à 4 minutes quand il faut
+construire. Un redémarrage pendant le délai annule le déploiement de ce
+démarrage-là, et l'application reste arrêtée jusqu'au démarrage suivant ou à
+un déploiement à la demande.
 
 **À la demande**, `sudo systemctl start <application>-deploy` rend la main à
 la fin du déploiement (jusqu'à `runner_timeout`).

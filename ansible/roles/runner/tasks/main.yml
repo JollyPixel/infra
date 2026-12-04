@@ -140,12 +140,13 @@
 - name: Application immédiate
   ansible.builtin.meta: flush_handlers
 
-# enabled sans démarrage : le service démarre avec l'OS dès qu'une version
-# est construite ; le déploiement se joue au démarrage de l'OS.
-- name: Service de l'application activé au démarrage
+# Le service ne démarre pas avec l'OS : Caddy sert la page de maintenance
+# jusqu'à ce que le déploiement le démarre, à jour ou tel quel. Sans
+# déploiement au démarrage (runner_on_boot faux), il démarre avec l'OS.
+- name: Démarrage du service avec l'OS seulement sans déploiement au démarrage
   ansible.builtin.systemd_service:
     name: "{{ runner_name }}.service"
-    enabled: true
+    enabled: "{{ not runner_on_boot }}"
   when: not ansible_check_mode
 
 # L'unité de déploiement n'est plus voulue par la cible de démarrage : un lien
