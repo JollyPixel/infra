@@ -36,6 +36,20 @@
 		status {err.status_code}
 	}
 }
+
+# Page de garde : fichier unique, gabarit dans lequel Caddy insère l'adresse
+# demandée (pour y revenir après la connexion).
+(gate_page) {
+	root * {{ caddy_maintenance_dir }}
+	rewrite * /gate.html
+	header {
+		Cache-Control "no-store"
+		-Server
+		Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+	templates
+	file_server
+}
 {% for site in caddy_sites %}
 {% set target = network_address[site.address_role] %}
 
@@ -53,6 +67,29 @@
 	}
 {% if site.upstream | default('') %}
 {% set response_timeout = site.response_timeout | default(caddy_upstream_response_timeout) %}
+{% if site.gate | default(false) %}
+	# Page de garde. « Compte JollyPixel » : cookie de passage, puis retour à
+	# la page demandée si c'est un chemin local (sinon à l'accueil).
+	handle /_gate/local {
+		header Set-Cookie "{{ caddy_gate_pass_cookie }}=local; Path=/; Max-Age={{ caddy_gate_pass_max_age }}; Secure; HttpOnly; SameSite=Lax"
+		@next expression `{query.next}.matches("^/([^/\\\\].*)?$")`
+		redir @next {query.next} 303
+		redir * / 303
+	}
+	handle /_gate/ {
+		import gate_page
+	}
+	@gate {
+		method GET
+		header Sec-Fetch-Dest document
+		not header Cookie *{{ caddy_gate_session_cookie }}*
+		not header Cookie *{{ caddy_gate_pass_cookie }}=local*
+		not path_regexp {{ caddy_gate_public_paths }}
+	}
+	handle @gate {
+		import gate_page
+	}
+{% endif %}
 	reverse_proxy {{ site.upstream }} {
 {% if site.stream_close_delay | default('') %}
 		stream_close_delay {{ site.stream_close_delay }}

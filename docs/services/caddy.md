@@ -16,6 +16,7 @@ arrêté, injoignable ou figé, Caddy sert une page de maintenance.
 | `upstream` | service vers lequel relayer (`hôte:port`, par exemple `127.0.0.1:3000`) ; absent ou vide : page de maintenance seule |
 | `stream_close_delay` | facultatif, durée Caddy (par exemple `5m`) : quand Caddy recharge sa configuration, les connexions longues (WebSocket) vers l'upstream restent ouvertes pendant ce délai au lieu d'être coupées aussitôt. Sans effet sans `upstream` |
 | `response_timeout` | facultatif, durée Caddy : délai de réponse propre au site, à la place de `caddy_upstream_response_timeout` ([plus bas](#délais-de-lupstream)) ; chaîne vide : pas de limite pour ce site. Sans effet sans `upstream` |
+| `gate` | facultatif, `true` : page de garde pour les navigateurs sans session ([plus bas](#page-de-garde)). Sans effet sans `upstream` |
 
 Le port 443 doit être ouvert par une règle `inbound_rules` TCP 443 avec le
 même `address_role`.
@@ -33,6 +34,10 @@ même `address_role`.
 | `caddy_maintenance_retry_after` | `3600` | valeur de l'en-tête `Retry-After` (secondes) |
 | `caddy_upstream_dial_timeout` | `3s` | délai maximal d'établissement de la connexion vers l'upstream (`dial_timeout`) |
 | `caddy_upstream_response_timeout` | `60s` | délai maximal d'attente du début de la réponse de l'upstream (`response_header_timeout`) ; vide : pas de limite |
+| `caddy_gate_session_cookie` | `jolly_session_` | préfixe du nom du cookie de session du studio |
+| `caddy_gate_pass_cookie` | `jolly_gate` | cookie de passage posé par « compte JollyPixel » |
+| `caddy_gate_pass_max_age` | `900` | durée de vie du cookie de passage (secondes) |
+| `caddy_gate_public_paths` | `^/p/[^/]+/(view\|play)/` | chemins jamais remplacés par la page de garde (expression régulière) : liens de partage et pages Play |
 
 ## HTTPS seulement
 
@@ -60,10 +65,12 @@ par Caddy.
    [../systeme/mises-a-jour.md](../systeme/mises-a-jour.md)). Seul un Caddy
    plus ancien que `caddy_minimum_version` (ou dont la version ne se lit pas)
    est mis à niveau par le rôle ;
-3. pose la page de maintenance dans `/etc/caddy/maintenance/index.html`
-   et la page d'erreur générique dans `/etc/caddy/maintenance/error.html`
+3. pose la page de maintenance dans `/etc/caddy/maintenance/index.html`,
+   la page d'erreur générique dans `/etc/caddy/maintenance/error.html` et la
+   page de garde dans `/etc/caddy/maintenance/gate.html`
    (dossier `0750`, fichiers `0640`, groupe `caddy`) ; la seconde est copiée
-   telle quelle, ses accolades étant un gabarit de Caddy ;
+   telle quelle, comme la page de garde, leurs accolades étant un gabarit de
+   Caddy ;
 4. pose son profil AppArmor (`templates/apparmor.j2`) par `apparmor` /
    `tasks_from: profile`, avant toute mise en service
    ([../systeme/apparmor.md](../systeme/apparmor.md)) ;
@@ -184,6 +191,48 @@ sudo systemctl start <service>    # sur la machine
 
 Dans un navigateur, la console de développement ne doit signaler aucune
 ressource bloquée par la politique de sécurité de contenu.
+
+### Page de garde
+
+Sur un site avec `gate: true`, une **page** demandée par un navigateur sans
+session est remplacée par la page de garde,
+`ansible/roles/caddy/files/gate.html` (posée dans
+`/etc/caddy/maintenance/gate.html`). C'est un fichier autonome à la charte
+de la page de maintenance, rendu par la directive `templates` : Caddy y
+insère l'adresse demandée, pour y revenir après la connexion. La page est
+servie à l'adresse demandée (pas de redirection), avec le code 200 et les
+mêmes en-têtes que la page d'erreur.
+
+Elle propose les modes de connexion. Steam, GitHub et Google sont affichés
+comme « bientôt disponibles » (étape suivante : un portail d'identité). Le
+lien « compte JollyPixel » mène à `/_gate/local` : Caddy pose un cookie de
+passage (`jolly_gate`, 15 minutes, `HttpOnly`, `Secure`, `SameSite=Lax`) et
+renvoie à la page demandée, où le studio affiche sa propre connexion. Seul un
+chemin local est accepté comme retour (commençant par `/`, sans `//` ni
+`/\`) ; toute autre valeur ramène à l'accueil.
+
+| Population | Ce que voit Caddy | Résultat |
+| --- | --- | --- |
+| session active | cookie dont le nom commence par `caddy_gate_session_cookie` | studio |
+| connexion locale en cours | cookie de passage | studio (sa propre connexion) |
+| agents IA (golem, MCP), invités par lien | API, WebSocket : pas une page (`Sec-Fetch-Dest` autre que `document`, ou absent) | studio, qui vérifie le jeton |
+| liens de partage, pages Play | chemin de `caddy_gate_public_paths` | studio |
+| cadres des éditeurs, fichiers, API | pas une page | studio |
+| première visite, session expirée | page demandée (`GET`, `Sec-Fetch-Dest: document`) sans cookie | page de garde |
+
+**C'est un aiguillage, pas une protection** : Caddy ne regarde que la
+présence des cookies, pas leur validité. Le studio vérifie toujours lui-même
+chaque session et chaque jeton. Un cookie de session expiré mène au studio,
+qui affiche sa connexion ; un navigateur sans en-têtes `Sec-Fetch-*` (très
+ancien) passe aussi directement.
+
+Pour tester depuis le poste :
+
+```bash
+curl -6 -s -H 'Sec-Fetch-Dest: document' https://<nom DNS du site>/projects/ | grep '<title>'   # page de garde
+curl -6 -s -o /dev/null -w '%{http_code}\n' https://<nom DNS du site>/api/accounts/me            # 401 du studio
+curl -6 -si 'https://<nom DNS du site>/_gate/local?next=%2Fprojects%2F' | grep -i 'location\|set-cookie'
+```
 
 ### Relance après un échec
 

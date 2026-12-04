@@ -112,7 +112,8 @@
             {
               "address_role": "WEB",
               "upstream": "127.0.0.1:3000",
-              "stream_close_delay": "5m"
+              "stream_close_delay": "5m",
+              "gate": true
             }
           ]
         },

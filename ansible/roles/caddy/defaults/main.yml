@@ -6,7 +6,9 @@
 #   stream_close_delay : délai laissé aux connexions longues (WebSocket)
 #     quand Caddy recharge sa configuration, par exemple 5m ;
 #   response_timeout : délai propre au site, à la place de
-#     caddy_upstream_response_timeout.
+#     caddy_upstream_response_timeout ;
+#   gate : true pour présenter la page de garde aux navigateurs sans session
+#     (voir caddy_gate_*).
 caddy_sites: "{{ (services.caddy | default({})).sites | default([]) }}"
 
 # Caddy vient du dépôt officiel de son éditeur : la distribution livre une
@@ -37,3 +39,22 @@ caddy_maintenance_retry_after: 3600
 # octets de la réponse. Vide : pas de limite.
 caddy_upstream_dial_timeout: 3s
 caddy_upstream_response_timeout: 60s
+
+# Page de garde (sites avec gate: true) : une page demandée par un navigateur
+# sans session est remplacée par la page de garde, servie depuis
+# caddy_maintenance_dir (gate.html). Elle propose les modes de connexion ;
+# « compte JollyPixel » pose un cookie de passage et ramène à la page demandée,
+# où le studio affiche sa propre connexion.
+# Passent toujours, sans page de garde :
+#   - les requêtes avec un cookie de session (préfixe caddy_gate_session_cookie) ;
+#   - celles avec le cookie de passage, valable caddy_gate_pass_max_age secondes ;
+#   - tout ce qui n'est pas une page : API, WebSocket (agents compris), fichiers,
+#     cadres des éditeurs (seul Sec-Fetch-Dest: document est concerné) ;
+#   - les chemins de caddy_gate_public_paths (expression régulière).
+# La page de garde est un aiguillage, pas une protection : le studio vérifie
+# toujours lui-même chaque session et chaque jeton.
+caddy_gate_session_cookie: jolly_session_
+caddy_gate_pass_cookie: jolly_gate
+caddy_gate_pass_max_age: 900
+# Liens de partage (/p/<projet>/view/) et pages Play (/p/<projet>/play/).
+caddy_gate_public_paths: ^/p/[^/]+/(view|play)/
