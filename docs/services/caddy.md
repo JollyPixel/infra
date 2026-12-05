@@ -247,18 +247,21 @@ portail d'identité y renvoie aussi (`JOLLY_GATE_TERMS_URL`,
 `JOLLY_GATE_PRIVACY_URL`), et l'écran de consentement OAuth de Google les
 demande.
 
-Ce sont des PDF, pas des pages : rien à intégrer au site, un seul fichier à
-remplacer. Ils portent l'identité de l'éditeur, du directeur de la
+Caddy sert des PDF : rien à intégrer au site, un seul fichier à remplacer.
+Le script produit aussi chaque document en page HTML autonome (style intégré,
+adaptée aux écrans) : Google refuse une politique de confidentialité en PDF
+et la veut en HTML sur le domaine de la page d'accueil, où le site de
+documentation publie donc `rgpd.html`. Ces documents portent l'identité de l'éditeur, du directeur de la
 publication, du responsable de l'hébergement et les moyens de contact : ces
 valeurs restent sur le poste, comme l'inventaire.
 
 | Fichier | Versionné | Rôle |
 | --- | --- | --- |
 | `legal/cgu.html`, `legal/rgpd.html` | oui | modèles des documents, avec des `${clé}` à remplir |
-| `legal/style.css` | oui | mise en page A4, commune aux deux |
+| `legal/style.css` | oui | mise en page A4 à l'impression, adaptée aux écrans, commune aux deux |
 | `legal/identity.json.example` | oui | liste des clés à remplir |
 | `legal/identity.json` | **non** | valeurs réelles (droits 600) |
-| `legal/build/*.pdf` | **non** | documents produits, copiés par le rôle |
+| `legal/build/*.pdf`, `legal/build/*.html` | **non** | documents produits ; le rôle copie les PDF |
 
 ```bash
 cp legal/identity.json.example legal/identity.json && chmod 600 legal/identity.json
@@ -269,7 +272,8 @@ scripts/ansible-spoke site --diff --tags caddy
 
 `scripts/legal-pdf` refuse une valeur vide ou laissée à `<…>` (sauf
 `contact_phone` et `host_certification`, omis s'ils sont vides), puis imprime
-les deux modèles avec un navigateur Chromium sans interface :
+les deux modèles remplis dans `legal/build/`, en HTML et, avec un navigateur
+Chromium sans interface, en PDF :
 `LEGAL_PDF_BROWSER` s'il est défini, sinon `chromium`, `google-chrome` ou
 `microsoft-edge` du `PATH`, sinon, sous WSL, Chrome ou Edge de Windows. Le
 rôle s'arrête si un PDF manque sur le poste.

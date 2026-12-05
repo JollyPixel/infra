@@ -1,7 +1,7 @@
 @page{size:A4;margin:22mm 20mm 20mm}
 *{box-sizing:border-box}
 body{margin:0;font:10.5pt/1.5 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:#1d1d1b}
-header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #1d1d1b;padding-bottom:6pt;margin-bottom:16pt}
+header{display:flex;flex-wrap:wrap;gap:4pt 12pt;justify-content:space-between;align-items:baseline;border-bottom:2px solid #1d1d1b;padding-bottom:6pt;margin-bottom:16pt}
 header .brand{font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 header .brand i{display:inline-block;width:7pt;height:7pt;border-radius:50%;margin-right:3pt}
 header .version{font-size:9pt;color:#555}
@@ -18,3 +18,4 @@ th{background:#f1f1ef}
 .card{border:1px solid #c6c6c5;border-radius:4pt;padding:8pt 10pt;margin:0 0 8pt;break-inside:avoid}
 .card p{margin:0 0 2pt}
 a{color:#3b79bc;text-decoration:none}
+@media screen{body{max-width:46rem;margin:0 auto;padding:24px 16px 48px;font-size:16px}table{display:block;overflow-x:auto}}

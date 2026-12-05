@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 ###############################################################################
-# legal-pdf — produit les documents légaux servis par Caddy (cgu.pdf, rgpd.pdf).
+# legal-pdf — produit les documents légaux (cgu, rgpd) en PDF et en HTML.
 #
 #   scripts/legal-pdf
 #
 # Remplit les modèles legal/*.html avec les valeurs de legal/identity.json
 # (contact_phone et host_certification peuvent rester vides : ils sont omis)
 # (local au poste, jamais versionné, comme l'inventaire), puis les imprime en
-# PDF avec un navigateur Chromium sans interface, dans legal/build/. Le rôle
-# caddy copie ensuite ces PDF sur les machines.
+# PDF avec un navigateur Chromium sans interface, dans legal/build/, à côté de
+# la page HTML remplie (autonome : style intégré, adaptée aux écrans). Le rôle
+# caddy copie ensuite les PDF sur les machines ; Google exige la politique de
+# confidentialité en HTML, publiée avec le site.
 #
 # Navigateur : LEGAL_PDF_BROWSER s'il est défini, sinon chromium, chromium-browser,
 # google-chrome ou microsoft-edge du PATH, sinon (sous WSL) Chrome ou Edge de
@@ -104,6 +106,8 @@ def main():
             template = string.Template((LEGAL / f"{name}.html").read_text(encoding="utf-8"))
             page = work / f"{name}.html"
             page.write_text(template.substitute(values), encoding="utf-8")
+            shutil.copyfile(page, BUILD / f"{name}.html")
+            os.chmod(BUILD / f"{name}.html", 0o600)
             pdf = work / f"{name}.pdf"
             subprocess.run([
                 executable,
@@ -119,7 +123,7 @@ def main():
                 die(f"{name}.pdf n'a pas été produit par {executable}")
             shutil.copyfile(pdf, BUILD / f"{name}.pdf")
             os.chmod(BUILD / f"{name}.pdf", 0o600)
-            print(f"{BUILD.relative_to(ROOT) / (name + '.pdf')} : {pdf.stat().st_size} octets")
+            print(f"{BUILD.relative_to(ROOT) / name}.pdf et .html : {pdf.stat().st_size} octets (PDF)")
 
 
 main()
