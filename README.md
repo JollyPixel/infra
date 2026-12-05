@@ -20,7 +20,7 @@ Les deux stacks se gèrent séparément. `terraform/` produit ce dont `ansible/`
 
 | Document | Contenu |
 | --- | --- |
-| [AGENTS.md](AGENTS.md) | mécanique d'ensemble et règles, pour les humains et les agents IA |
+| [AGENTS.md](AGENTS.md) | consignes pour les agents IA ; les règles vérifiables sont dans `scripts/check` |
 | [docs/README.md](docs/README.md) | sommaire de la documentation détaillée |
 | [docs/architecture.md](docs/architecture.md) | vue d'ensemble : les deux couches, chemin des données, limites |
 | [docs/poste/wsl.md](docs/poste/wsl.md) | préparation du poste Windows + WSL, IPv6, commandes KeePass |

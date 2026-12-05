@@ -1,8 +1,11 @@
 # Documentation
 
-Le point d'entrée est [AGENTS.md](../AGENTS.md) : mécanique d'ensemble,
-règles et tableau des rôles. Les documents ci-dessous en donnent le détail.
-Aucun ne contient de valeur réelle de l'infrastructure : les espaces réservés
+Le point d'entrée est [architecture.md](architecture.md) : les deux couches,
+le chemin des données et les limites actuelles. Les règles vérifiables sont
+dans le code (`scripts/check`, `tests/`, `terraform/tests/`) ; AGENTS.md ne
+garde que les consignes destinées aux agents IA.
+
+Aucun des documents ci-dessous ne contient de valeur réelle de l'infrastructure : les espaces réservés
 `<instance>`, `<domaine public>`, `<compte d'administration>`,
 `<réseau du tunnel>`… désignent des valeurs qui ne sont que dans l'inventaire
 local.

@@ -67,3 +67,8 @@ legal/build/
 # Documentation locale au poste (adresses, comptes, notes d'exploitation) :
 # jamais versionnée.
 local/
+
+# Consignes et réglages locaux des agents : jamais versionnés. Seul
+# .claude/settings.json (permissions communes) l'est.
+CLAUDE.local.md
+.claude/settings.local.json

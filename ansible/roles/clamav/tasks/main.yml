@@ -22,6 +22,7 @@
     owner: root
     group: root
     mode: "0644"
+    validate: logrotate --debug %s
 
 - name: Unités de l'analyse planifiée
   ansible.builtin.template:

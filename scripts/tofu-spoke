@@ -93,4 +93,13 @@ case "$COMMAND" in
     [ "$PLAN_FILE" = true ] || ARGS=("-var-file=$INVENTORY" "${ARGS[@]}") ;;
 esac
 
+# Après un apply réussi, l'empreinte de l'inventaire appliqué : la sortie
+# ansible_inventory du state lui correspond, et scripts/ansible-spoke refuse
+# de jouer sur un inventaire modifié depuis.
+if [ "$COMMAND" = apply ]; then
+  tofu -chdir="$CODE" "$COMMAND" "${ARGS[@]}"
+  sha256sum <"$INVENTORY" | cut -d' ' -f1 >"$CODE/.terraform/inventory.applied"
+  exit 0
+fi
+
 exec tofu -chdir="$CODE" "$COMMAND" "${ARGS[@]}"

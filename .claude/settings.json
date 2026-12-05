@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(tofu plan:*)",
+      "Bash(tofu apply:*)",
+      "Bash(tofu destroy:*)",
+      "Bash(tofu import:*)",
+      "Bash(tofu -chdir=terraform plan:*)",
+      "Bash(tofu -chdir=terraform apply:*)",
+      "Bash(tofu -chdir=terraform destroy:*)",
+      "Bash(tofu -chdir=terraform import:*)",
+      "Bash(scripts/tofu-spoke output project_credentials:*)",
+      "Bash(scripts/tofu-spoke output -raw project_credentials:*)",
+      "Bash(scripts/tofu-spoke output -json:*)",
+      "Bash(env)",
+      "Bash(printenv:*)",
+      "Bash(set)"
+    ],
+    "ask": [
+      "Bash(scripts/tofu-spoke apply:*)",
+      "Bash(scripts/tofu-spoke destroy:*)",
+      "Bash(scripts/tofu-spoke import:*)",
+      "Bash(scripts/ansible-spoke site:*)",
+      "Bash(git push:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh repo edit:*)",
+      "Bash(gh api:*)",
+      "Bash(scw:*)"
+    ]
+  }
+}

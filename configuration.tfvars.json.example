@@ -107,7 +107,7 @@
           "port": 51820,
           "address_role": "VPN",
           "sources": [
-            "<plage IPv6 autorisée>"
+            "2001:db8::/48"
           ],
           "comment": "WireGuard"
         }

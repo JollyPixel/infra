@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""check-leaks — aucune valeur confidentielle hors des fichiers locaux.
+
+    scripts/check-leaks                  fichiers suivis + index git
+    scripts/check-leaks --message FILE   un message de commit (hook commit-msg)
+    scripts/check-leaks --range A..B     messages des commits de A..B
+
+Lit les valeurs de configuration.tfvars.json et de legal/identity.json (locaux
+au poste, jamais versionnés) et les cherche ailleurs. N'affiche jamais une
+valeur : seulement le fichier, la ligne et la clé d'inventaire en cause.
+Vérifie aussi que chaque clé de l'inventaire existe dans le modèle .example.
+
+Sans inventaire local (CI, clone neuf), il n'y a rien à comparer : succès.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES = [ROOT / "configuration.tfvars.json", ROOT / "legal" / "identity.json"]
+EXAMPLE = ROOT / "configuration.tfvars.json.example"
+MIN_LENGTH = 4
+
+# Ce qui est confidentiel : noms de projet et de machine, domaines et noms DNS,
+# compte d'administration, clés SSH et WireGuard et leurs titulaires, adresses
+# et plages IP, identité de l'éditeur. Le reste (types d'instance, région,
+# hébergeur, commandes de construction…) est public ou générique.
+CONFIDENTIAL_KEYS = re.compile(
+    r"^(project\.name"
+    r"|domains\..*|dns\.records\[\]\.(name|data)|admin_user\..*"
+    r"|scaleway_iam_ssh_keys\[\]\.(name|public_key)"
+    r"|scaleway_instances\[\]\.(name|ssh_sources\[\]|inbound_rules\[\]\.sources\[\])"
+    r"|.*\.wireguard\.(network|peers\[\]\..*)"
+    r"|.*\.runner\.environment\..*HOSTS?"
+    r"|editor_(name|address|president|rcs|siret|vat)|contact_.*|publication_director|webmaster|service_url)$"
+)
+
+# Mentions d'outil d'IA interdites dans les messages de commit. Motif assemblé
+# pour que ce fichier ne se signale pas lui-même (tests/test_conventions.py).
+TOOLS = "|".join(["Cla" + "ude", "Cop" + "ilot", "Gem" + "ini", "Cur" + "sor", "Chat" + "GPT", "anth" + "ropic"])
+ATTRIBUTION = re.compile(
+    "Co-Authored-By:.*(" + TOOLS + ")|Generated " + "with|Génér[ée]e? (par|avec) (l'|une )?(IA|" + TOOLS + ")",
+    re.I,
+)
+
+
+def leaves(node, path=""):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from leaves(value, f"{path}.{key}" if path else key)
+    elif isinstance(node, list):
+        for item in node:
+            yield from leaves(item, f"{path}[]")
+    elif node is not None and not isinstance(node, bool):
+        yield path, str(node)
+
+
+def key_paths(node, path=""):
+    """Chemins de clés ; les objets du modèle à clés libres (« <…> ») s'arrêtent là."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            sub = f"{path}.{key}" if path else key
+            yield sub
+            yield from key_paths(value, sub)
+    elif isinstance(node, list):
+        for item in node:
+            yield from key_paths(item, f"{path}[]")
+
+
+def free_form(example, path=""):
+    if isinstance(example, dict):
+        if any(k.startswith("<") for k in example):
+            yield path
+        for key, value in example.items():
+            yield from free_form(value, f"{path}.{key}" if path else key)
+    elif isinstance(example, list):
+        for item in example:
+            yield from free_form(item, f"{path}[]")
+
+
+def secrets():
+    """(clé, valeur) à ne jamais voir ailleurs, sans les valeurs génériques."""
+    example_text = EXAMPLE.read_text()
+    found = {}
+    for source in SOURCES:
+        if not source.exists():
+            continue
+        data = json.loads(source.read_text())
+        for path, value in leaves(data):
+            if not CONFIDENTIAL_KEYS.match(path):
+                continue
+            # Valeurs entières ; une liste d'hôtes séparés par des virgules
+            # compte pour autant de valeurs.
+            for part in {value, *(value.split(",") if "," in value else [])}:
+                part = part.strip()
+                if len(part) >= MIN_LENGTH and part not in example_text and not part.isdigit():
+                    found.setdefault(part, f"{source.name}:{path}")
+        # Un nom DNS seul est souvent un mot courant : seul le nom complet compte.
+        domain = (data.get("domains") or {}).get("internet") if isinstance(data, dict) else None
+        for path, name in leaves(data):
+            if domain and path.endswith(".dns.name") and name:
+                found.setdefault(f"{name}.{domain}", f"{source.name}:{path}")
+    return found
+
+
+def scan(text, where, values):
+    errors = []
+    for number, line in enumerate(text.splitlines(), 1):
+        for value, key in values.items():
+            if value in line:
+                errors.append(f"{where}:{number} : valeur confidentielle ({key})")
+    return errors
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--message")
+    parser.add_argument("--range")
+    args = parser.parse_args()
+
+    values = secrets()
+    errors = []
+
+    if args.message or args.range:
+        messages = []
+        if args.message:
+            messages.append(("message de commit", Path(args.message).read_text()))
+        if args.range:
+            for sha in git("rev-list", args.range).decode().split():
+                messages.append((f"commit {sha[:10]}", git("log", "-1", "--format=%B", sha).decode()))
+        for where, text in messages:
+            text = "\n".join(l for l in text.splitlines() if not l.startswith("#"))
+            errors += scan(text, where, values)
+            if ATTRIBUTION.search(text):
+                errors.append(f"{where} : mention d'outil d'IA")
+    else:
+        files = git("ls-files", "-z").decode().split("\0")
+        for name in filter(None, files):
+            path = ROOT / name
+            if not path.is_file() or path.is_symlink():
+                continue
+            try:
+                text = path.read_text()
+            except UnicodeDecodeError:
+                continue
+            errors += scan(text, name, values)
+        errors += scan(git("diff", "--cached").decode(errors="replace"), "index git", values)
+
+        inventory = SOURCES[0]
+        if inventory.exists():
+            example = json.loads(EXAMPLE.read_text())
+            known = set(key_paths(example))
+            free = [p for p in free_form(example) if p]
+            for path in sorted(set(key_paths(json.loads(inventory.read_text())))):
+                if path not in known and not any(path.startswith(f + ".") for f in free):
+                    errors.append(f"{EXAMPLE.name} : clé {path} absente du modèle")
+
+    for error in errors:
+        print(f"check-leaks: {error}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

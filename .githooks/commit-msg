@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Activé par : git config core.hooksPath .githooks
+# Ni valeur de l'inventaire local, ni mention d'outil d'IA dans le message.
+exec "$(git rev-parse --show-toplevel)/scripts/check-leaks" --message "$1"

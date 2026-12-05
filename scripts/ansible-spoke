@@ -27,6 +27,15 @@ shift
 [ -f "$ROOT/.env" ] || die ".env absent : cp .env.example .env && chmod 600 .env, puis le compléter"
 [ -f "$ROOT/terraform/terraform.tfstate" ] || die "state absent : l'inventaire vient de la sortie d'OpenTofu (scripts/tofu-spoke apply)"
 
+# La sortie ansible_inventory du state ne suit l'inventaire qu'après un apply.
+APPLIED="$ROOT/terraform/.terraform/inventory.applied"
+if [ -f "$APPLIED" ]; then
+  [ "$(sha256sum <"$ROOT/configuration.tfvars.json" | cut -d' ' -f1)" = "$(cat "$APPLIED")" ] \
+    || die "inventaire modifié depuis le dernier apply : scripts/tofu-spoke plan puis apply d'abord"
+else
+  echo "ansible-spoke: aucun apply enregistré depuis l'ajout de ce contrôle ; la sortie du state peut être en retard sur l'inventaire" >&2
+fi
+
 set -a
 # shellcheck disable=SC1091
 source "$ROOT/.env" || die ".env : chargement interrompu (base KeePass verrouillée ? kp-unlock)"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Activé par : git config core.hooksPath .githooks
+# Aucune valeur de l'inventaire local dans les fichiers suivis ni dans l'index.
+exec "$(git rev-parse --show-toplevel)/scripts/check-leaks"

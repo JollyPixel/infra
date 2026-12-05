@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+###############################################################################
+# check — contrôles du dépôt, sans compte Scaleway ni machine.
+#
+#   scripts/check
+#
+# Les mêmes contrôles tournent en CI (.github/workflows/check.yml) ; sur le
+# poste, check-leaks compare aussi le dépôt à l'inventaire local. Restent hors
+# d'atteinte : scripts/tofu-spoke plan, et scripts/ansible-spoke site joué
+# deux fois (le second passage ne change rien).
+###############################################################################
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT"
+FAILED=()
+
+step() {
+  local name=$1
+  shift
+  echo "== $name"
+  "$@" || FAILED+=("$name")
+}
+
+step "tofu fmt" tofu -chdir=terraform fmt -check -recursive
+if [ ! -d terraform/.terraform/providers ]; then
+  step "tofu init" tofu -chdir=terraform init -backend=false -input=false -no-color
+fi
+step "tofu validate" tofu -chdir=terraform validate -no-color
+step "tofu test" tofu -chdir=terraform test -no-color -var-file=../configuration.tfvars.json.example
+step "ansible-lint" bash -c 'cd ansible && ANSIBLE_ROLES_PATH=roles ansible-lint --offline -q site.yml'
+step "conventions" python3 -m unittest discover -s tests
+step "check-leaks" scripts/check-leaks
+
+if [ ${#FAILED[@]} -gt 0 ]; then
+  echo "check: échec : ${FAILED[*]}" >&2
+  exit 1
+fi
+echo "check: tout passe"

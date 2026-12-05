@@ -76,6 +76,7 @@
     owner: root
     group: "{{ nvm_user }}"
     mode: "0750"
+    validate: bash -n %s
 
 - name: Procédure de mise à jour planifiée (arrêt des services, puis mise à jour)
   ansible.builtin.template:
