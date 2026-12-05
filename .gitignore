@@ -63,3 +63,7 @@ Thumbs.db
 # sont locaux au poste, comme l'inventaire. Seuls les modèles sont versionnés.
 legal/identity.json
 legal/build/
+
+# Documentation locale au poste (adresses, comptes, notes d'exploitation) :
+# jamais versionnée.
+local/
