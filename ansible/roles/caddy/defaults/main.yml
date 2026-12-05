@@ -29,6 +29,17 @@ caddy_minimum_version: "2.7"
 caddy_maintenance_dir: /etc/caddy/maintenance
 caddy_maintenance_retry_after: 3600
 
+# Documents légaux (conditions d'utilisation, politique de confidentialité) :
+# des PDF produits sur le poste par scripts/legal-pdf, car ils portent
+# l'identité de l'éditeur, locale comme l'inventaire. Ils sont servis sous
+# /legal/ par tous les sites, même en maintenance et sans page de garde ; les
+# pages de maintenance et de garde y renvoient par leur pied de page.
+caddy_legal_source_dir: "{{ playbook_dir }}/../legal/build"
+caddy_legal_dir: "{{ caddy_maintenance_dir }}/legal"
+caddy_legal_documents:
+  - cgu.pdf
+  - rgpd.pdf
+
 # Défaillances de l'upstream qui mènent à la page de maintenance :
 #   - arrêté ou injoignable : la connexion échoue (au plus
 #     caddy_upstream_dial_timeout) ;

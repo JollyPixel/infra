@@ -58,3 +58,8 @@ venv/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Documents légaux : leurs valeurs (legal/identity.json) et les PDF produits
+# sont locaux au poste, comme l'inventaire. Seuls les modèles sont versionnés.
+legal/identity.json
+legal/build/

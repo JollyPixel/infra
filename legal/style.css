@@ -1,0 +1,20 @@
+@page{size:A4;margin:22mm 20mm 20mm}
+*{box-sizing:border-box}
+body{margin:0;font:10.5pt/1.5 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:#1d1d1b}
+header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #1d1d1b;padding-bottom:6pt;margin-bottom:16pt}
+header .brand{font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+header .brand i{display:inline-block;width:7pt;height:7pt;border-radius:50%;margin-right:3pt}
+header .version{font-size:9pt;color:#555}
+h1{font-size:19pt;line-height:1.2;margin:0 0 6pt}
+.lead{color:#444;margin:0 0 14pt}
+h2{font-size:12.5pt;margin:16pt 0 5pt;break-after:avoid}
+h3{font-size:10.5pt;margin:10pt 0 3pt;break-after:avoid}
+p,ul,table{margin:0 0 7pt}
+ul{padding-left:16pt}
+li{margin-bottom:2pt}
+table{width:100%;border-collapse:collapse;font-size:9.5pt;break-inside:avoid}
+th,td{border:1px solid #c6c6c5;padding:4pt 6pt;text-align:left;vertical-align:top}
+th{background:#f1f1ef}
+.card{border:1px solid #c6c6c5;border-radius:4pt;padding:8pt 10pt;margin:0 0 8pt;break-inside:avoid}
+.card p{margin:0 0 2pt}
+a{color:#3b79bc;text-decoration:none}

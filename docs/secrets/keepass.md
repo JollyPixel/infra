@@ -24,6 +24,8 @@ Tout ce qui concerne l'organisation GitHub JollyPixel est sous le groupe racine
 | `JOLLYPIXEL/ORG/TIER0/SCW/organization` | nom de l'organisation | UUID de l'organisation | — |
 | `JOLLYPIXEL/DEV/VPS/OS/admin` | compte d'administration | mot de passe du compte, pour la console série uniquement | `ADMIN_CONSOLE_PASSWORD` |
 | `JOLLYPIXEL/DEV/VPS/APP/master` | libellé du secret | mot de passe maître de l'application, posé dans son environnement par le rôle `runner` | `APP_MASTER_PASSWORD` |
+| `JOLLYPIXEL/DEV/VPS/APP/gate-google-id` | libellé | identifiant du client OAuth Google du portail d'identité | — (rôle du portail à venir) |
+| `JOLLYPIXEL/DEV/VPS/APP/gate-google-secret` | libellé | secret de ce client ; Google ne le réaffiche pas, le perdre impose d'en créer un autre | — (rôle du portail à venir) |
 | `JOLLYPIXEL/DEV/VPS/VPN/<pair>` | nom du pair | clé privée WireGuard du pair ; fichier de tunnel en pièce jointe | — |
 | `JOLLYPIXEL/GIT/github` | login GitHub | jeton fine-grained limité au dépôt `infra` | `GITHUB_TOKEN` |
 | `SSH/p384` (hors groupe) | login | phrase de passe de la clé SSH personnelle ; attribut `path` | `SSH_KEY_PASSPHRASE`, `SSH_KEY_PATH` |

@@ -1,0 +1,23 @@
+{
+  "service_name": "JollyPixel",
+  "service_url": "https://<nom du site>",
+  "effective_date": "<date d'entrée en vigueur, par exemple 5 décembre 2026>",
+  "editor_name": "<dénomination sociale>",
+  "editor_legal_form": "<forme juridique, par exemple société par actions simplifiée (SAS)>",
+  "editor_capital": "<capital social>",
+  "editor_address": "<adresse du siège social>",
+  "editor_rcs": "<RCS ville numéro>",
+  "editor_siret": "<SIRET du siège>",
+  "editor_vat": "<numéro de TVA intracommunautaire>",
+  "editor_president": "<représentant légal>",
+  "publication_director": "<directeur de la publication>",
+  "webmaster": "<responsable de l'hébergement>",
+  "contact_email": "<adresse de contact>",
+  "contact_phone": "<téléphone de contact, ou chaîne vide pour l'omettre>",
+  "host_name": "<hébergeur, dénomination et forme>",
+  "host_address": "<adresse de l'hébergeur>",
+  "host_rcs": "<RCS de l'hébergeur>",
+  "host_phone": "<téléphone de l'hébergeur>",
+  "host_location": "<pays des centres de données>",
+  "host_certification": "<qualification de l'offre d'hébergement, ou chaîne vide pour l'omettre>"
+}

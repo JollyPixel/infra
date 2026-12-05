@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+###############################################################################
+# legal-pdf — produit les documents légaux servis par Caddy (cgu.pdf, rgpd.pdf).
+#
+#   scripts/legal-pdf
+#
+# Remplit les modèles legal/*.html avec les valeurs de legal/identity.json
+# (contact_phone et host_certification peuvent rester vides : ils sont omis)
+# (local au poste, jamais versionné, comme l'inventaire), puis les imprime en
+# PDF avec un navigateur Chromium sans interface, dans legal/build/. Le rôle
+# caddy copie ensuite ces PDF sur les machines.
+#
+# Navigateur : LEGAL_PDF_BROWSER s'il est défini, sinon chromium, chromium-browser,
+# google-chrome ou microsoft-edge du PATH, sinon (sous WSL) Chrome ou Edge de
+# Windows.
+###############################################################################
+import html
+import json
+import os
+import shutil
+import string
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LEGAL = ROOT / "legal"
+BUILD = LEGAL / "build"
+DOCUMENTS = ("cgu", "rgpd")
+OPTIONAL = ("contact_phone", "host_certification")
+LINUX_BROWSERS = ("chromium", "chromium-browser", "google-chrome", "microsoft-edge")
+WINDOWS_BROWSERS = (
+    "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe",
+    "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+)
+
+
+def die(message):
+    print(f"legal-pdf: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def identity():
+    source = LEGAL / "identity.json"
+    if not source.is_file():
+        die(f"{source} absent (cp legal/identity.json.example legal/identity.json, puis le remplir)")
+    values = json.loads(source.read_text(encoding="utf-8"))
+    expected = json.loads((LEGAL / "identity.json.example").read_text(encoding="utf-8")).keys()
+    missing = [key for key in expected if key not in OPTIONAL and not str(values.get(key, "")).strip()]
+    unfilled = [key for key in expected if str(values.get(key, "")).lstrip().startswith("<")]
+    if missing or unfilled:
+        die(f"valeurs à renseigner dans {source} : {', '.join(missing + unfilled)}")
+
+    escaped = {key: html.escape(str(values.get(key, "")).strip()) for key in expected}
+    escaped["contact_phone_suffix"] = f" — {escaped['contact_phone']}" if escaped["contact_phone"] else ""
+    escaped["host_certification_sentence"] = (
+        f" L'hébergement repose sur une {escaped['host_certification']}." if escaped["host_certification"] else ""
+    )
+
+    return escaped
+
+
+def browser():
+    chosen = os.environ.get("LEGAL_PDF_BROWSER")
+    if chosen:
+        return chosen
+    for name in LINUX_BROWSERS:
+        found = shutil.which(name)
+        if found:
+            return found
+    for path in WINDOWS_BROWSERS:
+        if os.path.exists(path):
+            return path
+    die("aucun navigateur Chromium trouvé ; LEGAL_PDF_BROWSER=<chemin> pour en désigner un")
+
+
+def windows_temp():
+    out = subprocess.run(["cmd.exe", "/d", "/c", "echo %TEMP%"], capture_output=True, text=True,
+                         cwd="/mnt/c", check=True).stdout.strip()
+
+    return Path(subprocess.run(["wslpath", "-u", out], capture_output=True, text=True,
+                               check=True).stdout.strip())
+
+
+def native(path, on_windows):
+    if not on_windows:
+        return str(path)
+
+    return subprocess.run(["wslpath", "-w", str(path)], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def main():
+    values = identity()
+    values["style"] = (LEGAL / "style.css").read_text(encoding="utf-8")
+    executable = browser()
+    on_windows = executable.lower().endswith(".exe")
+    BUILD.mkdir(mode=0o700, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="legal-pdf-", dir=windows_temp() if on_windows else None) as work:
+        work = Path(work)
+        for name in DOCUMENTS:
+            template = string.Template((LEGAL / f"{name}.html").read_text(encoding="utf-8"))
+            page = work / f"{name}.html"
+            page.write_text(template.substitute(values), encoding="utf-8")
+            pdf = work / f"{name}.pdf"
+            subprocess.run([
+                executable,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-first-run",
+                "--no-pdf-header-footer",
+                f"--user-data-dir={native(work / 'profile', on_windows)}",
+                f"--print-to-pdf={native(pdf, on_windows)}",
+                page.resolve().as_uri() if not on_windows else "file:///" + native(page, True).replace("\\", "/"),
+            ], cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, check=False)
+            if not pdf.is_file() or not pdf.read_bytes().startswith(b"%PDF"):
+                die(f"{name}.pdf n'a pas été produit par {executable}")
+            shutil.copyfile(pdf, BUILD / f"{name}.pdf")
+            os.chmod(BUILD / f"{name}.pdf", 0o600)
+            print(f"{BUILD.relative_to(ROOT) / (name + '.pdf')} : {pdf.stat().st_size} octets")
+
+
+main()

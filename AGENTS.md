@@ -36,6 +36,8 @@ et cette documentation n'en portent aucune.
 | `scripts/tofu-spoke` | wrapper : charge le `.env`, passe l'inventaire et les clés à `tofu` |
 | `scripts/ansible-spoke` | wrapper : charge le `.env`, joue un playbook sur les instances |
 | `scripts/kp-project-key` | range dans KeePass la clé API du projet créée par OpenTofu |
+| `scripts/legal-pdf` | produit les documents légaux (PDF) à partir des modèles et de `legal/identity.json` |
+| `legal/` | modèles des conditions d'utilisation et de la politique de confidentialité ; `identity.json` et `build/` sont **locaux au poste, jamais versionnés** |
 | `docs/` | documentation détaillée, rangée par thème ; sommaire : [docs/README.md](docs/README.md) |
 | `.env.example` | modèle du `.env` local |
 
@@ -113,7 +115,7 @@ rôle a un tag de son nom : `scripts/ansible-spoke site --diff --tags <rôle>`.
 | `clamav` | antivirus : signatures à jour, analyse planifiée, sans démon résident | [antivirus](docs/systeme/antivirus.md) |
 | `wireguard` | tunnel d'administration (si l'instance déclare `vars.wireguard`) | [WireGuard](docs/reseau/wireguard.md) |
 | `firewall` | pare-feu nftables de l'OS | [pare-feu](docs/reseau/pare-feu.md) |
-| `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance (upstream arrêté, injoignable ou figé), profil AppArmor | [Caddy](docs/services/caddy.md) |
+| `caddy` | reverse proxy HTTPS (dépôt de l'éditeur), certificats, page de maintenance (upstream arrêté, injoignable ou figé), documents légaux sous `/legal/`, profil AppArmor | [Caddy](docs/services/caddy.md) |
 | `nvm` | Node.js par nvm, sous un compte sans privilège ; mise à jour le dimanche à 04:30, services Node.js arrêtés jusqu'au redémarrage de 05:00 | [Node.js](docs/services/nodejs.md) |
 | `runner` | déploiement tiré de l'application : la machine clone, construit et bascule, à chaque démarrage de l'OS ou à la demande ; deux comptes sans privilège, service confiné (si l'instance déclare `vars.runner`) | [déploiement de l'application](docs/services/runner.md) |
 

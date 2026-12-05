@@ -32,6 +32,9 @@ même `address_role`.
 | `caddy_minimum_version` | `2.7` | plancher de version exigé par la configuration (`stream_close_delay`) |
 | `caddy_maintenance_dir` | `/etc/caddy/maintenance` | dossier de la page de maintenance |
 | `caddy_maintenance_retry_after` | `3600` | valeur de l'en-tête `Retry-After` (secondes) |
+| `caddy_legal_source_dir` | `legal/build` du dépôt | dossier du poste où `scripts/legal-pdf` dépose les documents légaux |
+| `caddy_legal_dir` | `/etc/caddy/maintenance/legal` | dossier des documents légaux sur la machine |
+| `caddy_legal_documents` | `cgu.pdf`, `rgpd.pdf` | documents légaux servis sous `/legal/` |
 | `caddy_upstream_dial_timeout` | `3s` | délai maximal d'établissement de la connexion vers l'upstream (`dial_timeout`) |
 | `caddy_upstream_response_timeout` | `60s` | délai maximal d'attente du début de la réponse de l'upstream (`response_header_timeout`) ; vide : pas de limite |
 | `caddy_gate_session_cookie` | `jolly_session_` | préfixe du nom du cookie de session du studio |
@@ -233,6 +236,47 @@ curl -6 -s -H 'Sec-Fetch-Dest: document' https://<nom DNS du site>/projects/ | g
 curl -6 -s -o /dev/null -w '%{http_code}\n' https://<nom DNS du site>/api/accounts/me            # 401 du studio
 curl -6 -si 'https://<nom DNS du site>/_gate/local?next=%2Fprojects%2F' | grep -i 'location\|set-cookie'
 ```
+
+### Documents légaux
+
+Tous les sites servent les conditions générales d'utilisation
+(`/legal/cgu.pdf`) et la politique de confidentialité (`/legal/rgpd.pdf`),
+avant toute autre règle : en maintenance comme derrière la page de garde.
+Les pages de maintenance et de garde y renvoient par leur pied de page ; le
+portail d'identité y renvoie aussi (`JOLLY_GATE_TERMS_URL`,
+`JOLLY_GATE_PRIVACY_URL`), et l'écran de consentement OAuth de Google les
+demande.
+
+Ce sont des PDF, pas des pages : rien à intégrer au site, un seul fichier à
+remplacer. Ils portent l'identité de l'éditeur, du directeur de la
+publication, du responsable de l'hébergement et les moyens de contact : ces
+valeurs restent sur le poste, comme l'inventaire.
+
+| Fichier | Versionné | Rôle |
+| --- | --- | --- |
+| `legal/cgu.html`, `legal/rgpd.html` | oui | modèles des documents, avec des `${clé}` à remplir |
+| `legal/style.css` | oui | mise en page A4, commune aux deux |
+| `legal/identity.json.example` | oui | liste des clés à remplir |
+| `legal/identity.json` | **non** | valeurs réelles (droits 600) |
+| `legal/build/*.pdf` | **non** | documents produits, copiés par le rôle |
+
+```bash
+cp legal/identity.json.example legal/identity.json && chmod 600 legal/identity.json
+# le remplir, puis :
+scripts/legal-pdf
+scripts/ansible-spoke site --diff --tags caddy
+```
+
+`scripts/legal-pdf` refuse une valeur vide ou laissée à `<…>` (sauf
+`contact_phone` et `host_certification`, omis s'ils sont vides), puis imprime
+les deux modèles avec un navigateur Chromium sans interface :
+`LEGAL_PDF_BROWSER` s'il est défini, sinon `chromium`, `google-chrome` ou
+`microsoft-edge` du `PATH`, sinon, sous WSL, Chrome ou Edge de Windows. Le
+rôle s'arrête si un PDF manque sur le poste.
+
+Une modification de fond (nouveau traitement de données, nouveau cookie,
+nouveau fournisseur de connexion) passe par les modèles ; la date
+`effective_date` change avec chaque nouvelle version.
 
 ### Relance après un échec
 

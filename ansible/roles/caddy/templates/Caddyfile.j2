@@ -50,6 +50,20 @@
 	templates
 	file_server
 }
+
+# Documents légaux : fichiers PDF servis tels quels, sur tous les sites.
+(legal) {
+	@legal path{% for document in caddy_legal_documents %} /legal/{{ document }}{% endfor %}
+
+	handle @legal {
+		root * {{ caddy_maintenance_dir }}
+		header {
+			Cache-Control "public, max-age=3600"
+			-Server
+		}
+		file_server
+	}
+}
 {% for site in caddy_sites %}
 {% set target = network_address[site.address_role] %}
 
@@ -65,6 +79,7 @@
 		X-Content-Type-Options "nosniff"
 		-Server
 	}
+	import legal
 {% if site.upstream | default('') %}
 {% set response_timeout = site.response_timeout | default(caddy_upstream_response_timeout) %}
 {% if site.gate | default(false) %}
@@ -115,7 +130,9 @@
 		}
 	}
 {% else %}
-	import maintenance
+	handle {
+		import maintenance
+	}
 {% endif %}
 }
 {% endfor %}
