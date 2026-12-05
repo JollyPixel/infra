@@ -173,6 +173,24 @@ Conventions des rôles :
   valide d'abord avec l'utilisateur.**
 - Commits signés par SSH. Un push sur `main` ne se fait qu'à la demande
   explicite de l'utilisateur.
+- **Revue du diff final avant chaque push vers une pull request**, amend,
+  correctif et force-push compris, une fois les contrôles passés, en deux
+  temps :
+  1. **Qualité du code**, selon
+     https://github.com/cursor/plugins/blob/main/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md :
+     chercher d'abord une réorganisation qui supprime des branches, des
+     couches ou des enveloppes sans changer le comportement ; refuser les
+     conditions ajoutées au cas par cas dans un flux existant, un fichier
+     qui dépasse 1 000 lignes, une logique placée dans le mauvais rôle ou
+     module, et le doublon d'un outil existant. Peu de remarques
+     structurelles plutôt que beaucoup de détails.
+  2. **Sécurité** : skill `security-review`, avec la méthode de
+     https://github.com/cloudflare/security-audit-skill (principal, entrée,
+     contrôle, frontière franchie, ressource ; chaque candidat vérifié à
+     part).
+
+  Les vrais problèmes se corrigent dans le même changement avant le push ;
+  ceux qu'on écarte sont signalés, avec la raison.
 - **Aucune mention d'outil ou de modèle d'IA** dans les messages de commit,
   les pull requests ni la documentation (pas de « généré par… », pas de
   co-auteur automatique).
