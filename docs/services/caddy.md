@@ -70,7 +70,8 @@ par Caddy.
    est mis à niveau par le rôle ;
 3. pose la page de maintenance dans `/etc/caddy/maintenance/index.html`,
    la page d'erreur générique dans `/etc/caddy/maintenance/error.html` et la
-   page de garde dans `/etc/caddy/maintenance/gate.html`
+   page de garde dans `/etc/caddy/maintenance/gate.html`, et l'icône des
+   sites dans `/etc/caddy/maintenance/favicon.svg`
    (dossier `0750`, fichiers `0640`, groupe `caddy`) ; la seconde est copiée
    telle quelle, comme la page de garde, leurs accolades étant un gabarit de
    Caddy ;
@@ -124,7 +125,14 @@ sauf `Retry-After`. Elle est rendue par la directive `templates` : Caddy y
 insère le code et le libellé de l'erreur, et choisit le message selon que le
 code commence par 4 (erreur de la requête) ou non. **Le code HTTP de
 l'erreur est conservé.** Les erreurs renvoyées par l'application ne passent
-pas par cette page non plus.
+pas par cette page non plus, à une exception près.
+
+**Page inconnue de l'application (404).** Quand le navigateur demande une
+page (`GET` avec `Sec-Fetch-Dest: document`) et que l'application répond 404,
+par exemple pour un projet qui n'existe pas, Caddy sert la page d'erreur
+générique avec le code 404 au lieu du « Not Found » brut de l'application.
+Les autres requêtes (API, ressources, WebSocket) gardent la réponse de
+l'application, dont le contenu JSON est lu par le studio.
 
 #### Délais de l'upstream
 
@@ -148,12 +156,13 @@ vers `/index.html`), avec ces en-têtes :
 | --- | --- |
 | `Retry-After` | `caddy_maintenance_retry_after` (3600 s) |
 | `Cache-Control` | `no-store` : la page n'est jamais gardée en cache, le site revient dès que l'upstream répond |
-| `Content-Security-Policy` | `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
+| `Content-Security-Policy` | `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
 | `Server` | retiré |
 
-La politique de sécurité de contenu n'autorise que les styles intégrés et
-les images en `data:` : toute ressource externe ajoutée à la page serait
-bloquée par le navigateur.
+La politique de sécurité de contenu n'autorise que les styles intégrés, les
+images en `data:` et les images du site lui-même (`'self'`, pour l'icône
+`/favicon.svg`, servie par Caddy) : toute ressource externe ajoutée à la page
+serait bloquée par le navigateur.
 
 **Fenêtre du dimanche.** Le dimanche à 04:30 (heure de Paris), la mise à jour
 de Node.js arrête les services Node.js déclarés et ne les relance pas
@@ -282,6 +291,30 @@ Une modification de fond (nouveau traitement de données, nouveau cookie,
 nouveau fournisseur de connexion) passe par les modèles ; la date
 `effective_date` change avec chaque nouvelle version.
 
+### Icône des sites
+
+Tous les sites servent l'icône JollyPixel sous `/favicon.svg`, avant toute
+autre règle, comme les documents légaux : en maintenance comme derrière la
+page de garde. C'est l'icône du site de documentation (`docs/favicon.svg` du
+dépôt de l'éditeur), copiée dans `ansible/roles/caddy/files/favicon.svg` :
+un fichier public, pas une valeur de l'inventaire.
+
+Les pages de maintenance, d'erreur et de garde la déclarent
+(`<link rel="icon" type="image/svg+xml" href="/favicon.svg">`). Les
+navigateurs demandent aussi `/favicon.ico` d'office, pour une page qui ne
+déclare pas d'icône : Caddy y répond par le même fichier, avec le type
+`image/svg+xml`, sans redirection. Les deux adresses sont servies avec
+`Cache-Control "public, max-age=86400"`.
+
+Pour changer l'icône, remplacer le fichier dans le rôle (en reprenant celui
+de l'éditeur), puis `scripts/ansible-spoke site --diff --tags caddy`. Pour
+tester depuis le poste :
+
+```bash
+curl -6 -sI https://<nom DNS du site>/favicon.svg    # 200, image/svg+xml
+curl -6 -sI https://<nom DNS du site>/favicon.ico    # 200, image/svg+xml
+```
+
 ### Relance après un échec
 
 Caddy écoute sur une adresse IPv6 dédiée. Au démarrage de l'OS, une adresse
@@ -297,7 +330,8 @@ Le profil `caddy` (`/usr/bin/caddy`) porte `attach_disconnected`, sans quoi
 le service ne démarre pas, même en apprentissage. Il autorise l'écoute sur
 les ports privilégiés, le réseau IPv4 et IPv6, la lecture de `/etc/caddy`
 (page de maintenance comprise) et des tables de types MIME
-(`/usr/share/mime/globs2`, `/etc/mime.types`), l'écriture dans
+(`/usr/share/mime/globs2`, `/etc/mime.types`) ; l'icône est sous
+`/etc/caddy`, déjà lisible, l'écriture dans
 `/var/lib/caddy`, `/var/log/caddy` et `/run/caddy`, et le socket de
 notification de systemd.
 

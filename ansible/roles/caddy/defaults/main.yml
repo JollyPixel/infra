@@ -26,6 +26,7 @@ caddy_minimum_version: "2.7"
 # Page d'erreur générique, dans le même dossier : un seul fichier, dans
 # lequel Caddy insère le code et le libellé de l'erreur. Elle sert aux
 # erreurs que Caddy produit lui-même, hors 502, 503 et 504.
+# L'icône des sites (favicon.svg) est posée dans le même dossier.
 caddy_maintenance_dir: /etc/caddy/maintenance
 caddy_maintenance_retry_after: 3600
 

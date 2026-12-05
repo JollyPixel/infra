@@ -86,6 +86,15 @@
     group: caddy
     mode: "0640"
 
+# Servie sous /favicon.svg et /favicon.ico par tous les sites.
+- name: Icône des sites
+  ansible.builtin.copy:
+    src: favicon.svg
+    dest: "{{ caddy_maintenance_dir }}/favicon.svg"
+    owner: root
+    group: caddy
+    mode: "0640"
+
 # Produits sur le poste (scripts/legal-pdf) : absents, le rôle s'arrête.
 - name: Documents légaux sur le poste
   ansible.builtin.stat:
