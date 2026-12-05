@@ -17,7 +17,7 @@ on ne modifie que `AGENTS.md`.
 | Clés SSH | celles des administrateurs, enregistrées dans le projet |
 | IP flexibles | des blocs IPv6 /64, commandés indépendamment des instances ; **aucune IPv4** aujourd'hui |
 | Adresses dédiées | des adresses prises dans un bloc, une par usage |
-| DNS | un enregistrement AAAA par adresse dédiée, dans une zone du projet DNS commun |
+| DNS | un enregistrement AAAA par adresse dédiée, et les enregistrements déclarés dans `dns.records` (courriel, site externe), dans une zone du projet DNS commun |
 | Instances | sans VPC ; SSH par clé uniquement sur le compte d'administration, root interdit |
 
 **Les valeurs réelles sont confidentielles** : noms, domaines, clés et adresses

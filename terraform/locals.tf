@@ -51,7 +51,16 @@ locals {
   ]...)
 
   dns_records = { for key, address in local.addresses : key => address if address.dns != null }
-  instances   = { for instance in var.scaleway_instances : instance.role => merge(instance, { zone = coalesce(instance.zone, local.zone) }) }
+
+  # Enregistrements libres de l'inventaire, indexés par zone, nom, type et
+  # donnée : en changer un le remplace, sans toucher aux autres.
+  dns_extra_records = {
+    for record in var.dns.records :
+    "${coalesce(record.zone, var.domains.internet)}/${record.name}/${record.type}/${record.data}" => merge(record, {
+      zone = coalesce(record.zone, var.domains.internet)
+    })
+  }
+  instances = { for instance in var.scaleway_instances : instance.role => merge(instance, { zone = coalesce(instance.zone, local.zone) }) }
 
   # cloud-init par instance : compte d'administration, clés, sshd durci.
   cloud_init = {

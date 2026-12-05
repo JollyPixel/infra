@@ -47,6 +47,28 @@ enregistrements, jamais la zone.
 scripts/tofu-spoke output public_ips
 ```
 
+### Autres enregistrements
+
+`dns.records` déclare les enregistrements qui ne viennent pas d'une adresse
+dédiée : courriel (MX, SPF, DKIM, DMARC), site hébergé ailleurs, preuve de
+propriété d'un domaine. Types acceptés : A, AAAA, CNAME, MX, TXT, CAA.
+
+| Clé | Rôle |
+| --- | --- |
+| `zone` | zone de l'enregistrement ; défaut : le domaine public |
+| `name` | sous-domaine ; `""` pour l'apex |
+| `type` | type d'enregistrement |
+| `data` | valeur ; un nom de domaine complet se termine par un point |
+| `ttl` | durée de vie, défaut `3600` |
+| `priority` | obligatoire pour un MX, interdit sinon |
+
+Chaque enregistrement est identifié par sa zone, son nom, son type et sa
+valeur : changer la valeur remplace l'enregistrement. Un enregistrement créé
+à la main dans la zone reste hors de ce dépôt.
+
+Pour le courriel, une politique DMARC commence à `p=none` et ne passe à
+`quarantine` qu'après lecture des rapports, une fois SPF et DKIM alignés.
+
 Le nom du domaine externe (`<instance>.<domaine externe>`) n'est pas un
 enregistrement DNS : il se pose dans le fichier hosts du poste
 ([../poste/acces.md](../poste/acces.md#fichier-hosts--le-nom-du-domaine-externe)).

@@ -120,6 +120,22 @@ resource "scaleway_domain_record" "this" {
   project_id = data.scaleway_account_project.dns.id
 }
 
+# Enregistrements libres (dns.records) : site hébergé ailleurs, courriel,
+# vérifications de propriété. Seuls ceux de l'inventaire sont gérés ici ; les
+# autres enregistrements de la zone ne sont pas touchés.
+resource "scaleway_domain_record" "extra" {
+  for_each = local.dns_extra_records
+  provider = scaleway.organization
+
+  dns_zone   = each.value.zone
+  name       = each.value.name
+  type       = each.value.type
+  data       = each.value.data
+  ttl        = each.value.ttl
+  priority   = each.value.priority
+  project_id = data.scaleway_account_project.dns.id
+}
+
 ###############################################################################
 # Security group : tout est refusé en entrée, sauf SSH et ICMP
 ###############################################################################

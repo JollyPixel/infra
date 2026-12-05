@@ -21,7 +21,25 @@
     "technical": "<domaine technique>"
   },
   "dns": {
-    "project": "default"
+    "project": "default",
+    "records": [
+      {
+        "name": "",
+        "type": "MX",
+        "priority": 1,
+        "data": "<serveur de courriel>."
+      },
+      {
+        "name": "",
+        "type": "TXT",
+        "data": "v=spf1 include:<fournisseur> ~all"
+      },
+      {
+        "name": "_dmarc",
+        "type": "TXT",
+        "data": "v=DMARC1; p=none; rua=mailto:<adresse des rapports>"
+      }
+    ]
   },
   "region": {
     "code": "fr-par",

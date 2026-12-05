@@ -141,11 +141,38 @@ variable "scaleway_iam_ssh_keys" {
 }
 
 variable "dns" {
-  description = "DNS Scaleway. project : nom du projet qui porte les zones (commun à plusieurs projets, géré par la clé d'organisation)."
+  description = <<-EOT
+    DNS Scaleway. project : nom du projet qui porte les zones (commun à plusieurs projets, géré par la clé d'organisation).
+    records : enregistrements sans lien avec une adresse dédiée (site hébergé ailleurs, courriel, vérifications) ;
+    zone : zone DNS (défaut : domaine public), name : nom dans la zone ("" pour la racine), type, data,
+    ttl (défaut 3600), priority (MX seulement).
+  EOT
   type = object({
     project = optional(string, "default")
+    records = optional(list(object({
+      zone     = optional(string)
+      name     = string
+      type     = string
+      data     = string
+      ttl      = optional(number, 3600)
+      priority = optional(number)
+    })), [])
   })
   default = {}
+
+  validation {
+    condition = alltrue([
+      for record in var.dns.records : contains(["A", "AAAA", "CNAME", "MX", "TXT", "CAA"], record.type)
+    ])
+    error_message = "dns.records : type A, AAAA, CNAME, MX, TXT ou CAA."
+  }
+
+  validation {
+    condition = alltrue([
+      for record in var.dns.records : (record.type == "MX") == (record.priority != null)
+    ])
+    error_message = "dns.records : priority est obligatoire pour un MX, et réservée aux MX."
+  }
 }
 
 variable "scaleway_public_ips" {
