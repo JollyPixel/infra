@@ -8,7 +8,10 @@
 #   response_timeout : délai propre au site, à la place de
 #     caddy_upstream_response_timeout ;
 #   gate : true pour présenter la page de garde aux navigateurs sans session
-#     (voir caddy_gate_*).
+#     (voir caddy_gate_*) ;
+#   gate_upstream : portail de connexion (hôte:port) ; avec gate: true, les
+#     navigateurs sans session y sont renvoyés (/_gate/?next=...) au lieu de
+#     la page de garde statique, et /_gate/* lui est relayé.
 caddy_sites: "{{ (services.caddy | default({})).sites | default([]) }}"
 
 # Caddy vient du dépôt officiel de son éditeur : la distribution livre une

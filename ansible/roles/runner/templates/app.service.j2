@@ -1,27 +1,27 @@
 # {{ ansible_managed }}
 [Unit]
-Description=Application {{ runner_name }}
+Description=Application {{ runner_name }}{{ (' : service ' ~ unit.name) if unit.name != runner_name else '' }}
 After=network-online.target
 Wants=network-online.target
 # Pas de version construite, pas de démarrage.
-ConditionPathExists={{ runner_root }}/current/{{ runner_workdir }}
+ConditionPathExists={{ runner_root }}/current/{{ unit.workdir }}
 # Sans son fichier d'environnement (secrets), le service ne démarre pas.
-ConditionPathExists={{ runner_env_file }}
+ConditionPathExists={{ runner_config_dir }}/{{ unit.name }}.env
 
 [Service]
 Type=simple
-User={{ runner_user }}
-Group={{ runner_user }}
-WorkingDirectory={{ runner_root }}/current/{{ runner_workdir }}
-EnvironmentFile={{ runner_env_file }}
+User={{ unit.name }}
+Group={{ unit.name }}
+WorkingDirectory={{ runner_root }}/current/{{ unit.workdir }}
+EnvironmentFile={{ runner_config_dir }}/{{ unit.name }}.env
 Environment=NODE_ENV=production
-ExecStart={{ runner_node_bin }}/node {{ runner_start }}
+ExecStart={{ runner_node_bin }}/node {{ unit.start }}
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=30
-SyslogIdentifier={{ runner_name }}
-{% if runner_memory_max %}
-MemoryMax={{ runner_memory_max }}
+SyslogIdentifier={{ unit.name }}
+{% if unit.memory_max %}
+MemoryMax={{ unit.memory_max }}
 {% endif %}
 
 # Confinement : le service lit son code, écrit dans ses données, rien d'autre.
@@ -35,8 +35,8 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
-ReadWritePaths={{ runner_data }}
-AppArmorProfile=-{{ runner_name }}
+ReadWritePaths=/var/lib/{{ unit.name }}
+AppArmorProfile=-{{ unit.name }}
 
 [Install]
 WantedBy=multi-user.target

@@ -17,6 +17,7 @@ arrêté, injoignable ou figé, Caddy sert une page de maintenance.
 | `stream_close_delay` | facultatif, durée Caddy (par exemple `5m`) : quand Caddy recharge sa configuration, les connexions longues (WebSocket) vers l'upstream restent ouvertes pendant ce délai au lieu d'être coupées aussitôt. Sans effet sans `upstream` |
 | `response_timeout` | facultatif, durée Caddy : délai de réponse propre au site, à la place de `caddy_upstream_response_timeout` ([plus bas](#délais-de-lupstream)) ; chaîne vide : pas de limite pour ce site. Sans effet sans `upstream` |
 | `gate` | facultatif, `true` : page de garde pour les navigateurs sans session ([plus bas](#page-de-garde)). Sans effet sans `upstream` |
+| `gate_upstream` | facultatif, `hôte:port` du portail de connexion (service `gate`, par exemple `127.0.0.1:3100`) : avec `gate: true`, les navigateurs sans session sont renvoyés vers le portail au lieu de la page de garde statique ([plus bas](#portail-de-connexion)) |
 
 Le port 443 doit être ouvert par une règle `inbound_rules` TCP 443 avec le
 même `address_role`.
@@ -206,7 +207,7 @@ ressource bloquée par la politique de sécurité de contenu.
 
 ### Page de garde
 
-Sur un site avec `gate: true`, une **page** demandée par un navigateur sans
+Sur un site avec `gate: true` sans `gate_upstream`, une **page** demandée par un navigateur sans
 session est remplacée par la page de garde,
 `ansible/roles/caddy/files/gate.html` (posée dans
 `/etc/caddy/maintenance/gate.html`). C'est un fichier autonome à la charte
@@ -244,6 +245,39 @@ Pour tester depuis le poste :
 curl -6 -s -H 'Sec-Fetch-Dest: document' https://<nom DNS du site>/projects/ | grep '<title>'   # page de garde
 curl -6 -s -o /dev/null -w '%{http_code}\n' https://<nom DNS du site>/api/accounts/me            # 401 du studio
 curl -6 -si 'https://<nom DNS du site>/_gate/local?next=%2Fprojects%2F' | grep -i 'location\|set-cookie'
+```
+
+### Portail de connexion
+
+Sur un site avec `gate: true` et `gate_upstream`, le portail de connexion
+(service `gate` de l'application, posé par le rôle `runner` comme service
+compagnon : [runner.md](runner.md#services-compagnons)) remplace la page de
+garde statique :
+
+- `/_gate/*` est relayé au portail : ses pages, `/_gate/local` (le cookie de
+  passage `jolly_gate=local`, posé désormais par le portail) et les retours
+  des fournisseurs (`/_gate/github/callback`, `/_gate/google/callback`) ;
+- une page demandée sans cookie (mêmes règles que la page de garde, tableau
+  ci-dessus) reçoit un **renvoi 302** vers `/_gate/?next=<adresse demandée>`.
+  Le renvoi est un gabarit de Caddy, `ansible/roles/caddy/files/gate-redirect.html`
+  (posé dans `/etc/caddy/maintenance/`) : il encode l'adresse complète, chemin
+  et paramètres, pour qu'un lien d'invitation (`?invitation=<jeton>`) arrive
+  intact au portail ;
+- portail arrêté ou injoignable : page de maintenance, comme pour le studio.
+
+Le portail joint le studio en direct (`127.0.0.1:3000`), par la route de
+connexion de confiance. **Sur tous les sites relayés**, avec ou sans
+portail, Caddy refuse cette route depuis l'extérieur (404, page d'erreur) :
+`/api/accounts/trusted` et `/p/<projet>/api/accounts/trusted`, sous-chemins
+compris. Caddy compare un chemin nettoyé (barres obliques fusionnées), sans
+tenir compte de la casse, après décodage des `%xx`.
+
+Pour tester depuis le poste :
+
+```bash
+curl -6 -si -H 'Sec-Fetch-Dest: document' 'https://<nom DNS du site>/p/<projet>/?invitation=x' | grep -i '^location'   # renvoi vers /_gate/?next=…
+curl -6 -s -o /dev/null -w '%{http_code}\n' https://<nom DNS du site>/_gate/                                          # 200 du portail
+curl -6 -s -o /dev/null -w '%{http_code}\n' -X POST https://<nom DNS du site>/api/accounts/trusted                   # 404 de Caddy
 ```
 
 ### Documents légaux

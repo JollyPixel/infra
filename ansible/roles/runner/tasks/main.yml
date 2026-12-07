@@ -13,15 +13,62 @@
     fail_msg: services.runner attend name (minuscules, chiffres, tirets), repository (https://...) et start.
     quiet: true
 
-# Un secret manquant ne doit jamais donner un service démarré sans lui.
-- name: Secrets du service fournis par le poste
+- name: Services compagnons complets
   ansible.builtin.assert:
-    that: lookup('ansible.builtin.env', item.value) | length >= 16
-    fail_msg: "Variable {{ item.value }} absente ou trop courte dans l'environnement du poste (.env, KeePass)."
+    that:
+      - item.name is defined
+      - item.name is match('^[a-z][a-z0-9-]*$')
+      - (runner_name ~ '-' ~ item.name) | length <= 31
+      - item.name != 'build' and item.name != 'deploy' and item.name != 'deploy-boot'
+      - item.start is defined
+    fail_msg: >-
+      services.runner.services : chaque service attend name (minuscules, chiffres,
+      tirets ; ni build, ni deploy ; 31 caractères au plus avec le nom de
+      l'application) et start.
     quiet: true
-  loop: "{{ runner_secrets | dict2items }}"
+  loop: "{{ runner_services }}"
   loop_control:
-    label: "{{ item.key }}"
+    label: "{{ item.name | default('?') }}"
+
+# Le service principal, puis les compagnons : même version, chacun son compte,
+# ses données, son environnement et son profil AppArmor. Les valeurs des
+# secrets n'y figurent pas, seulement les noms des variables du poste.
+- name: Service principal de l'application
+  ansible.builtin.set_fact:
+    runner_units:
+      - name: "{{ runner_name }}"
+        workdir: "{{ runner_workdir }}"
+        start: "{{ runner_start }}"
+        environment: "{{ runner_environment }}"
+        secrets: "{{ runner_secrets }}"
+        data_dirs: "{{ runner_data_dirs }}"
+        memory_max: "{{ runner_memory_max }}"
+  no_log: true
+
+- name: Services compagnons de l'application
+  ansible.builtin.set_fact:
+    runner_units: >-
+      {{ runner_units + [{
+           'name': runner_name ~ '-' ~ item.name,
+           'workdir': item.workdir | default('.'),
+           'start': item.start,
+           'environment': item.environment | default({}),
+           'secrets': item.secrets | default({}),
+           'data_dirs': item.data_dirs | default([]),
+           'memory_max': item.memory_max | default(''),
+         }] }}
+  loop: "{{ runner_services }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+# Un secret manquant ne doit jamais donner un service démarré sans lui.
+- name: Secrets des services fournis par le poste
+  ansible.builtin.assert:
+    that: lookup('ansible.builtin.env', item) | length >= 16
+    fail_msg: "Variable {{ item }} absente ou trop courte dans l'environnement du poste (.env, KeePass)."
+    quiet: true
+  loop: "{{ runner_units | map(attribute='secrets') | map('dict2items') | flatten | map(attribute='value') | unique }}"
   no_log: true
 
 - name: Compte de construction
@@ -33,14 +80,17 @@
     system: true
     password: "!"
 
-- name: Compte du service
+- name: Comptes des services
   ansible.builtin.user:
-    name: "{{ runner_user }}"
-    home: "{{ runner_data }}"
+    name: "{{ item.name }}"
+    home: "/var/lib/{{ item.name }}"
     create_home: false
     shell: /usr/sbin/nologin
     system: true
     password: "!"
+  loop: "{{ runner_units }}"
+  loop_control:
+    label: "{{ item.name }}"
 
 - name: Dossiers du code (au compte de construction, lisibles par le service)
   ansible.builtin.file:
@@ -62,30 +112,36 @@
     group: "{{ runner_build_user }}"
     mode: "0700"
 
-- name: Dossiers des données (au compte du service)
+- name: Dossiers des données (au compte de chaque service)
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "/var/lib/{{ item.0.name }}{{ ('/' ~ item.1) if item.1 else '' }}"
     state: directory
-    owner: "{{ runner_user }}"
-    group: "{{ runner_user }}"
+    owner: "{{ item.0.name }}"
+    group: "{{ item.0.name }}"
     mode: "0750"
-  loop: "{{ [runner_data] + (runner_data_dirs | map('regex_replace', '^', runner_data ~ '/') | list) }}"
+  loop: "{{ runner_units | product(['']) | list + runner_units | subelements('data_dirs') }}"
+  loop_control:
+    label: "/var/lib/{{ item.0.name }}{{ ('/' ~ item.1) if item.1 else '' }}"
 
 - name: Dossier de configuration du service
   ansible.builtin.file:
-    path: "{{ runner_env_file | dirname }}"
+    path: "{{ runner_config_dir }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
 
-- name: Environnement du service (dont ses secrets)
+- name: Environnement des services (dont leurs secrets)
   ansible.builtin.template:
     src: env.j2
-    dest: "{{ runner_env_file }}"
+    dest: "{{ runner_config_dir }}/{{ unit.name }}.env"
     owner: root
     group: root
     mode: "0600"
+  loop: "{{ runner_units }}"
+  loop_control:
+    loop_var: unit
+    label: "{{ unit.name }}"
   no_log: true
   notify: Redémarrer l'application
 
@@ -111,15 +167,34 @@
   ansible.builtin.set_fact:
     runner_apparmor_src: "{{ role_path }}/templates/apparmor.j2"
 
-- name: Profil AppArmor du service
+- name: Profils AppArmor des services
   ansible.builtin.include_role:
     name: apparmor
     tasks_from: profile
   vars:
-    apparmor_profile_name: "{{ runner_name }}"
+    apparmor_profile_name: "{{ unit.name }}"
     apparmor_profile_src: "{{ runner_apparmor_src }}"
+  loop: "{{ runner_units }}"
+  loop_control:
+    loop_var: unit
+    label: "{{ unit.name }}"
 
-- name: Unités du service et de son déploiement
+- name: Unités des services
+  ansible.builtin.template:
+    src: app.service.j2
+    dest: "/etc/systemd/system/{{ unit.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ runner_units }}"
+  loop_control:
+    loop_var: unit
+    label: "{{ unit.name }}.service"
+  notify:
+    - Recharger systemd (runner)
+    - Redémarrer l'application
+
+- name: Unités du déploiement
   ansible.builtin.template:
     src: "{{ item.src }}.j2"
     dest: "/etc/systemd/system/{{ item.dest }}"
@@ -127,7 +202,6 @@
     group: root
     mode: "0644"
   loop:
-    - { src: app.service, dest: "{{ runner_name }}.service" }
     - { src: deploy.service, dest: "{{ runner_name }}-deploy.service" }
     - { src: deploy.timer, dest: "{{ runner_name }}-deploy.timer" }
     - { src: deploy-boot.timer, dest: "{{ runner_name }}-deploy-boot.timer" }
@@ -143,10 +217,13 @@
 # Le service ne démarre pas avec l'OS : Caddy sert la page de maintenance
 # jusqu'à ce que le déploiement le démarre, à jour ou tel quel. Sans
 # déploiement au démarrage (runner_on_boot faux), il démarre avec l'OS.
-- name: Démarrage du service avec l'OS seulement sans déploiement au démarrage
+- name: Démarrage des services avec l'OS seulement sans déploiement au démarrage
   ansible.builtin.systemd_service:
-    name: "{{ runner_name }}.service"
+    name: "{{ item.name }}.service"
     enabled: "{{ not runner_on_boot }}"
+  loop: "{{ runner_units }}"
+  loop_control:
+    label: "{{ item.name }}.service"
   when: not ansible_check_mode
 
 # L'unité de déploiement n'est plus voulue par la cible de démarrage : un lien

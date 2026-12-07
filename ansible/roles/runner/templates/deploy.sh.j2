@@ -3,14 +3,15 @@
 # Déploiement de {{ runner_name }}, lancé en root par
 # {{ runner_name }}-deploy.service (au démarrage de l'OS ou à la demande) :
 #   {{ runner_name }}-deploy [branche ou commit]
-# Construit sous le compte {{ runner_build_user }}, puis démarre le service :
-# la nouvelle version si elle a changé, sinon la version en place. Si la
+# Construit sous le compte {{ runner_build_user }}, puis démarre les services
+# (le service principal et ses compagnons, même version) : la nouvelle
+# version si elle a changé, sinon la version en place. Si la
 # mise à niveau échoue (forge injoignable, construction en erreur), la version
 # en place est démarrée quand même et le déploiement se termine en échec.
 set -uo pipefail
 
 ROOT="{{ runner_root }}"
-SERVICE="{{ runner_name }}.service"
+SERVICES=({% for unit in runner_units %}"{{ unit.name }}.service"{{ " " if not loop.last else "" }}{% endfor %})
 
 exec 9>/run/{{ runner_name }}-deploy.lock
 flock -n 9 || { echo "Un déploiement est déjà en cours." >&2; exit 1; }
@@ -25,14 +26,16 @@ AFTER=$(readlink "$ROOT/current" 2>/dev/null || true)
 
 [ -n "$AFTER" ] || { echo "Aucune version construite : rien à démarrer." >&2; exit 1; }
 
-if [ "$BEFORE" != "$AFTER" ]; then
-  echo "Nouvelle version $(basename "$AFTER") : démarrage de $SERVICE."
-  systemctl restart "$SERVICE"
-elif ! systemctl is-active --quiet "$SERVICE"; then
-  echo "Version inchangée $(basename "$AFTER") : démarrage de $SERVICE."
-  systemctl start "$SERVICE"
-else
-  echo "Version inchangée, service déjà actif."
-fi
+for SERVICE in "${SERVICES[@]}"; do
+  if [ "$BEFORE" != "$AFTER" ]; then
+    echo "Nouvelle version $(basename "$AFTER") : démarrage de $SERVICE."
+    systemctl restart "$SERVICE" || FAILED=1
+  elif ! systemctl is-active --quiet "$SERVICE"; then
+    echo "Version inchangée $(basename "$AFTER") : démarrage de $SERVICE."
+    systemctl start "$SERVICE" || FAILED=1
+  else
+    echo "Version inchangée, $SERVICE déjà actif."
+  fi
+done
 
 exit "$FAILED"

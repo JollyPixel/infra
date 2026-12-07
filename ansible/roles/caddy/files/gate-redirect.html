@@ -1,0 +1,12 @@
+{{- /* Gabarit de Caddy : renvoi vers le portail de connexion d'une page
+       demandée sans session. $next est l'adresse demandée (chemin et
+       paramètres), encodée dans le paramètre next pour y revenir. */ -}}
+{{- $next := .OriginalReq.URL.RequestURI -}}
+{{- if hasPrefix "/_gate/" $next }}{{ $next = "/" }}{{ end -}}
+{{- $target := printf "/_gate/?next=%s" (urlquery $next) -}}
+{{- .RespHeader.Set "Location" $target -}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sign in</title></head>
+<body><a href="{{ $target }}">Sign in</a></body>
+</html>

@@ -131,13 +131,15 @@
               "address_role": "WEB",
               "upstream": "127.0.0.1:3000",
               "stream_close_delay": "5m",
-              "gate": true
+              "gate": true,
+              "gate_upstream": "127.0.0.1:3100"
             }
           ]
         },
         "nvm": {
           "services": [
-            "<application>.service"
+            "<application>.service",
+            "<application>-<service compagnon>.service"
           ]
         },
         "runner": {
@@ -159,6 +161,19 @@
           },
           "data_dirs": [
             "<dossier de données>"
+          ],
+          "services": [
+            {
+              "name": "<service compagnon>",
+              "workdir": "<dossier du service dans le dépôt>",
+              "start": "<fichier de démarrage>",
+              "environment": {
+                "<VARIABLE>": "<valeur non secrète>"
+              },
+              "secrets": {
+                "<VARIABLE SECRÈTE>": "<nom de la variable du .env du poste>"
+              }
+            }
           ]
         }
       }

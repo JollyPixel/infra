@@ -5,7 +5,7 @@ include <tunables/global>
 
 # Profil nommé, attaché par l'unité (AppArmorProfile=) : il ne s'applique
 # qu'au service, pas aux autres usages de Node.js (construction, nvm).
-profile {{ runner_name }} flags=({{ apparmor_mode }},attach_disconnected) {
+profile {{ unit.name }} flags=({{ apparmor_mode }},attach_disconnected) {
   include <abstractions/base>
   include <abstractions/nameservice>
   include <abstractions/openssl>
@@ -20,8 +20,8 @@ profile {{ runner_name }} flags=({{ apparmor_mode }},attach_disconnected) {
   {{ nvm_home | default('/srv/node') }}/** mr,
   {{ runner_root }}/releases/** mr,
   {{ runner_root }}/current r,
-  {{ runner_data }}/ rw,
-  {{ runner_data }}/** rwk,
+  /var/lib/{{ unit.name }}/ rw,
+  /var/lib/{{ unit.name }}/** rwk,
   /tmp/** rwk,
   /etc/machine-id r,
   @{PROC}/@{pid}/** r,

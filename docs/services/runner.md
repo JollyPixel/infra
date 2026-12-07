@@ -34,8 +34,13 @@ construit que la branche choisie, au moment choisi, sans jeton.
 | --- | --- | --- | --- |
 | Construction | `<application>-build` | le code : `/opt/<application>` (dépôt, versions, pnpm, dossier personnel) | cloner, installer les dépendances, construire, basculer le lien `current` |
 | Exécution | `<application>` | les données : `/var/lib/<application>` | lire le code, écrire dans ses données |
+| Exécution d'un compagnon | `<application>-<service>` | ses données : `/var/lib/<application>-<service>` | lire le code, écrire dans ses données |
 
-Les deux sont des comptes système, sans shell (`/usr/sbin/nologin`) ni mot
+Chaque [service compagnon](#services-compagnons) a son propre compte
+d'exécution : il ne lit ni n'écrit les données du service principal, ni
+celles d'un autre compagnon.
+
+Tous sont des comptes système, sans shell (`/usr/sbin/nologin`) ni mot
 de passe. Le code est en `0755` au compte de construction : le service le
 lit mais ne peut pas le réécrire. **Une application compromise ne peut pas
 modifier son propre code**, ni ce qui s'exécutera au démarrage suivant.
@@ -72,6 +77,7 @@ Lu sous `services.runner` (`runner_config`).
 | `environment` | vide | variables d'environnement **non secrètes** du service |
 | `secrets` | vide | variables **secrètes** du service : clé = nom de la variable dans le service ; valeur = **nom** d'une variable d'environnement du poste (`.env`, lue dans KeePass), jamais la valeur |
 | `data_dirs` | vide | dossiers de données, relatifs à `/var/lib/<application>` |
+| `services` | vide | [services compagnons](#services-compagnons), lancés depuis la même version |
 
 `name`, `repository` et `start` sont obligatoires : le rôle s'arrête sinon.
 
@@ -107,6 +113,86 @@ fichier n'est posé qu'une fois tous les secrets contrôlés.
 Changer un secret : remplacer la valeur dans KeePass (`kp edit -p`), puis
 `scripts/ansible-spoke site --diff --tags runner`. Le fichier est réécrit et
 le service redémarré s'il tournait.
+
+## Services compagnons
+
+Une application peut lancer plusieurs processus Node.js depuis la **même
+version** : même dépôt, même construction, même bascule. Par exemple le
+studio et son portail de connexion (`gate`). Chaque entrée de
+`vars.runner.services` décrit un compagnon :
+
+| Clé | Défaut | Rôle |
+| --- | --- | --- |
+| `name` | — | nom court ; le service, son compte et son dossier de données s'appellent `<application>-<name>` (31 caractères au plus en tout ; ni `build`, ni `deploy`) |
+| `workdir` | `.` | dossier de travail, relatif à la version |
+| `start` | — | arguments passés à Node.js |
+| `environment` | vide | variables non secrètes |
+| `secrets` | vide | variables secrètes, comme `vars.runner.secrets` : valeur = nom d'une variable du `.env` du poste |
+| `data_dirs` | vide | dossiers de données, relatifs à `/var/lib/<application>-<name>` |
+| `memory_max` | vide | `MemoryMax` du compagnon |
+
+Pour chaque compagnon, le rôle pose : un compte d'exécution,
+`/var/lib/<application>-<name>`, `/etc/<application>/<application>-<name>.env`
+(`0600`, root), l'unité `<application>-<name>.service` et un profil
+AppArmor du même nom, sur le modèle du service principal (même
+confinement, [plus bas](#confinement-du-service)). Le déploiement les
+démarre ou les redémarre avec le service principal ; une défaillance de l'un
+d'eux met le déploiement en échec, sans retour arrière de la version.
+
+Les commandes de construction de `vars.runner.build` doivent aussi
+construire ce dont les compagnons ont besoin. Ajouter chaque compagnon à
+`vars.nvm.services`, pour que la mise à jour de Node.js l'arrête.
+
+Exemple : le portail de connexion du studio. Il écoute sur `127.0.0.1:3100`,
+Caddy lui relaie `/_gate/*` ([caddy.md](caddy.md#portail-de-connexion)), et
+il partage avec le studio le secret de la connexion de confiance
+(`JOLLY_TRUSTED_SIGN_IN_SECRET`), désigné dans les deux `secrets` par la
+même variable du poste :
+
+```json
+"build": [
+  "pnpm install --frozen-lockfile",
+  "pnpm --filter @jolly-pixel/studio run build:deps",
+  "pnpm --filter @jolly-pixel/studio run build:hosted",
+  "pnpm --filter @jolly-pixel/gate run build"
+],
+"secrets": {
+  "JOLLY_MASTER_PASSWORD": "APP_MASTER_PASSWORD",
+  "JOLLY_TRUSTED_SIGN_IN_SECRET": "APP_TRUSTED_SIGN_IN_SECRET"
+},
+"services": [
+  {
+    "name": "gate",
+    "workdir": "packages/gate",
+    "start": "src/start.ts",
+    "environment": {
+      "JOLLY_GATE_HOST": "127.0.0.1",
+      "JOLLY_GATE_PORT": "3100",
+      "JOLLY_GATE_PUBLIC_URL": "https://<nom DNS du site>",
+      "JOLLY_GATE_STUDIO_URL": "http://127.0.0.1:3000/",
+      "JOLLY_GATE_DATABASE": "/var/lib/<application>-gate/identities.db",
+      "JOLLY_GATE_TRUST_PROXY": "127.0.0.1,::1",
+      "JOLLY_GATE_TERMS_URL": "/legal/cgu.pdf",
+      "JOLLY_GATE_PRIVACY_URL": "/legal/rgpd.pdf"
+    },
+    "secrets": {
+      "JOLLY_TRUSTED_SIGN_IN_SECRET": "APP_TRUSTED_SIGN_IN_SECRET",
+      "JOLLY_GATE_GOOGLE_CLIENT_ID": "APP_GATE_GOOGLE_ID",
+      "JOLLY_GATE_GOOGLE_CLIENT_SECRET": "APP_GATE_GOOGLE_SECRET"
+    }
+  }
+]
+```
+
+`JOLLY_GATE_TRUST_PROXY` désigne Caddy, pour que la limite de requêtes
+compte par visiteur et non pour le seul relais. Côté studio,
+`JOLLY_TRUST_PROXY` doit déjà inclure `127.0.0.1` (Caddy et le portail).
+Un fournisseur n'apparaît sur la page de connexion que si ses deux variables
+sont fournies ; ajouter GitHub de la même façon
+(`JOLLY_GATE_GITHUB_CLIENT_ID`, `JOLLY_GATE_GITHUB_CLIENT_SECRET`). Les
+adresses de retour à déclarer chez chaque fournisseur :
+`https://<nom DNS du site>/_gate/google/callback` et
+`https://<nom DNS du site>/_gate/github/callback`.
 
 ## Variables du rôle
 
@@ -278,7 +364,8 @@ compte de construction restent.
 
 ## Confinement du service
 
-`<application>.service` :
+`<application>.service`, et de même chaque `<application>-<name>.service`
+(son propre compte, ses propres données) :
 
 | Option | Effet |
 | --- | --- |

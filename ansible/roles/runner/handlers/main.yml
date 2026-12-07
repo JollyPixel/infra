@@ -6,6 +6,6 @@
 # Seulement si une version est déjà construite : sinon le premier
 # déploiement démarrera le service.
 - name: Redémarrer l'application  # noqa: command-instead-of-module
-  ansible.builtin.command: systemctl try-restart {{ runner_name }}.service
+  ansible.builtin.command: systemctl try-restart {{ runner_units | map(attribute='name') | map('regex_replace', '$', '.service') | join(' ') }}
   changed_when: true
   when: not ansible_check_mode

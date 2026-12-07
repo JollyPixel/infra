@@ -13,7 +13,11 @@
 #   environment : variables d'environnement non secrètes du service ;
 #   secrets     : variables secrètes du service ; chaque valeur est le NOM
 #                 d'une variable d'environnement du poste (.env, KeePass) ;
-#   data_dirs   : dossiers de données, relatifs au dossier de données.
+#   data_dirs   : dossiers de données, relatifs au dossier de données ;
+#   services    : services compagnons, lancés depuis la même version (même
+#                 construction) ; chacun : name, workdir, start, et au besoin
+#                 environment, secrets, data_dirs, memory_max. Service,
+#                 compte et dossier de données : <name de l'application>-<name>.
 runner_config: "{{ services.runner | default({}) }}"
 runner_name: "{{ runner_config.name }}"
 runner_repository: "{{ runner_config.repository }}"
@@ -24,16 +28,17 @@ runner_start: "{{ runner_config.start }}"
 runner_environment: "{{ runner_config.environment | default({}) }}"
 runner_secrets: "{{ runner_config.secrets | default({}) }}"
 runner_data_dirs: "{{ runner_config.data_dirs | default([]) }}"
+runner_services: "{{ runner_config.services | default([]) }}"
 
-# Deux comptes sans privilège : celui qui construit possède le code, celui
-# qui exécute le service ne peut que le lire. Une application compromise ne
-# peut pas réécrire son propre code.
-runner_user: "{{ runner_name }}"
+# Comptes sans privilège : celui qui construit possède le code ; chaque
+# service (principal et compagnons) a le sien, du même nom que le service,
+# qui ne peut que lire le code. Un service compromis ne peut pas réécrire son
+# propre code, ni les données d'un autre service. Données de chaque service :
+# /var/lib/<service> ; environnement : /etc/<application>/<service>.env.
 runner_build_user: "{{ runner_name }}-build"
 
 runner_root: "/opt/{{ runner_name }}"
-runner_data: "/var/lib/{{ runner_name }}"
-runner_env_file: "/etc/{{ runner_name }}/{{ runner_name }}.env"
+runner_config_dir: "/etc/{{ runner_name }}"
 
 # Node.js : toujours par le lien stable du rôle nvm.
 runner_node_bin: "{{ nvm_current | default('/srv/node/current') }}/bin"

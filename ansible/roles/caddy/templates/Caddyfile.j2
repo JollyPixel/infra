@@ -51,6 +51,23 @@
 	file_server
 }
 
+# Renvoi vers le portail de connexion (service gate) : gabarit qui pose
+# l'en-tête Location, avec l'adresse demandée encodée dans next (chemin et
+# paramètres, jeton d'invitation compris), et code 302.
+(gate_redirect) {
+	root * {{ caddy_maintenance_dir }}
+	rewrite * /gate-redirect.html
+	header {
+		Cache-Control "no-store"
+		-Server
+		Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+	templates
+	file_server {
+		status 302
+	}
+}
+
 # Documents légaux : fichiers PDF servis tels quels, sur tous les sites.
 (legal) {
 	@legal path{% for document in caddy_legal_documents %} /legal/{{ document }}{% endfor %}
@@ -99,7 +116,37 @@
 	import favicon
 {% if site.upstream | default('') %}
 {% set response_timeout = site.response_timeout | default(caddy_upstream_response_timeout) %}
-{% if site.gate | default(false) %}
+	# Connexion de confiance du studio : réservée au portail, qui joint le
+	# studio en direct (adresse locale), jamais par Caddy.
+	@trusted path /api/accounts/trusted /api/accounts/trusted/* /p/*/api/accounts/trusted /p/*/api/accounts/trusted/*
+	handle @trusted {
+		error 404
+	}
+{% if site.gate | default(false) and site.gate_upstream | default('') %}
+	# Portail de connexion (service gate) : ses pages et ses retours de
+	# fournisseurs sous /_gate/. Un navigateur sans session qui demande une
+	# page y est renvoyé, avec l'adresse demandée pour y revenir.
+	handle /_gate/* {
+		reverse_proxy {{ site.gate_upstream }} {
+			transport http {
+				dial_timeout {{ caddy_upstream_dial_timeout }}
+{% if response_timeout %}
+				response_header_timeout {{ response_timeout }}
+{% endif %}
+			}
+		}
+	}
+	@gate {
+		method GET
+		header Sec-Fetch-Dest document
+		not header Cookie *{{ caddy_gate_session_cookie }}*
+		not header Cookie *{{ caddy_gate_pass_cookie }}=local*
+		not path_regexp {{ caddy_gate_public_paths }}
+	}
+	handle @gate {
+		import gate_redirect
+	}
+{% elif site.gate | default(false) %}
 	# Page de garde. « Compte JollyPixel » : cookie de passage, puis retour à
 	# la page demandée si c'est un chemin local (sinon à l'accueil).
 	handle /_gate/local {
