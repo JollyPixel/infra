@@ -29,6 +29,7 @@ cp .env.example .env && chmod 600 .env   # compléter les <valeurs>
 | `APP_MASTER_PASSWORD` | KeePass `${KP_SPOKE}/APP/master` | mot de passe maître de l'application ; désigné par `vars.runner.secrets`, lu par le rôle `runner` ([../services/runner.md](../services/runner.md#secrets)) |
 | `APP_TRUSTED_SIGN_IN_SECRET` | KeePass `${KP_SPOKE}/APP/trusted-sign-in` | secret partagé par le studio et le portail de connexion (route de connexion de confiance) ; désigné deux fois dans `vars.runner` ([../services/runner.md](../services/runner.md#services-compagnons)) |
 | `APP_GATE_GOOGLE_ID`, `APP_GATE_GOOGLE_SECRET` | KeePass `${KP_SPOKE}/APP/gate-google-id`, `gate-google-secret` | client OAuth Google du portail de connexion |
+| `APP_GATE_GITHUB_ID`, `APP_GATE_GITHUB_SECRET` | KeePass `${KP_SPOKE}/APP/gate-github-id`, `gate-github-secret` | application OAuth GitHub du portail de connexion ([../services/runner.md](../services/runner.md#connexion-par-github)) |
 | `SSH_USER` | à compléter : `admin_user.name` de l'inventaire | compte de connexion |
 | `SSH_STRICT_HOST_KEY_CHECKING` | `accept-new` | option SSH d'Ansible |
 | `SSH_ACCESS` | `tunnel` ou `public` | chemin attendu vers SSH, pour le contrôle préalable d'`ansible-spoke` ([../poste/acces.md](../poste/acces.md)) |

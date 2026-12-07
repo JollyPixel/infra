@@ -178,7 +178,9 @@ même variable du poste :
     "secrets": {
       "JOLLY_TRUSTED_SIGN_IN_SECRET": "APP_TRUSTED_SIGN_IN_SECRET",
       "JOLLY_GATE_GOOGLE_CLIENT_ID": "APP_GATE_GOOGLE_ID",
-      "JOLLY_GATE_GOOGLE_CLIENT_SECRET": "APP_GATE_GOOGLE_SECRET"
+      "JOLLY_GATE_GOOGLE_CLIENT_SECRET": "APP_GATE_GOOGLE_SECRET",
+      "JOLLY_GATE_GITHUB_CLIENT_ID": "APP_GATE_GITHUB_ID",
+      "JOLLY_GATE_GITHUB_CLIENT_SECRET": "APP_GATE_GITHUB_SECRET"
     }
   }
 ]
@@ -188,11 +190,100 @@ même variable du poste :
 compte par visiteur et non pour le seul relais. Côté studio,
 `JOLLY_TRUST_PROXY` doit déjà inclure `127.0.0.1` (Caddy et le portail).
 Un fournisseur n'apparaît sur la page de connexion que si ses deux variables
-sont fournies ; ajouter GitHub de la même façon
-(`JOLLY_GATE_GITHUB_CLIENT_ID`, `JOLLY_GATE_GITHUB_CLIENT_SECRET`). Les
-adresses de retour à déclarer chez chaque fournisseur :
+sont fournies. Les adresses de retour à déclarer chez chaque fournisseur :
 `https://<nom DNS du site>/_gate/google/callback` et
 `https://<nom DNS du site>/_gate/github/callback`.
+
+### Connexion par GitHub
+
+Le portail utilise une **OAuth App** GitHub (pas une GitHub App), possédée
+par l'organisation plutôt que par un compte personnel : elle survit au
+départ d'un membre et se gère par les propriétaires de l'organisation.
+
+1. GitHub, organisation : *Settings* > *Developer settings* > *OAuth Apps* >
+   *New Org OAuth App* (droit de propriétaire de l'organisation requis).
+2. Renseigner :
+   - *Application name* : le nom affiché à l'utilisateur sur l'écran
+     d'autorisation de GitHub ;
+   - *Homepage URL* : `https://<nom DNS du site>` ;
+   - *Authorization callback URL* :
+     `https://<nom DNS du site>/_gate/github/callback`, exactement ;
+   - *Enable Device Flow* : décoché.
+3. *Register application*, puis, sur la page de l'application :
+   *Generate a new client secret*. GitHub ne l'affiche qu'une fois.
+4. Ranger les deux valeurs dans KeePass, sans les copier ailleurs :
+   `APP/gate-github-id` (*Client ID*) et `APP/gate-github-secret`
+   (*Client secret*), en mot de passe de chaque entrée ([../secrets/keepass.md](../secrets/keepass.md)).
+   `kp add -p` ne convient pas : il lit déjà le mot de passe maître de la
+   base sur son entrée standard. Passer par KeePassXC, enregistrer la base,
+   puis la fermer avant de relancer les scripts.
+5. Ajouter les deux lignes au bloc `kp-env` du `.env`
+   (`APP_GATE_GITHUB_ID`, `APP_GATE_GITHUB_SECRET`, comme dans
+   `.env.example`) seulement une fois les entrées créées : une référence
+   absente interrompt tout le chargement du `.env`.
+6. Ajouter les deux variables aux `secrets` du compagnon `gate` de
+   l'inventaire (exemple ci-dessus), puis `scripts/tofu-spoke plan` et
+   `apply`, et `scripts/ansible-spoke site --diff --tags runner` (`--check`
+   d'abord). Le fichier d'environnement du portail est réécrit et le portail
+   redémarré ; aucun déploiement de code n'est nécessaire.
+7. Vérifier : `https://<nom DNS du site>/_gate/` propose GitHub, et
+   `curl -6 -s -o /dev/null -w '%{redirect_url}\n' 'https://<nom DNS du site>/_gate/github/start?next=%2F'`
+   renvoie vers `github.com/login/oauth/authorize` avec la bonne adresse de
+   retour.
+
+#### Passer à l'application de l'organisation
+
+L'écran d'autorisation de GitHub affiche le propriétaire de l'application
+(« *JollyPixel Studio* by … ») et le nom de son compte sur le bouton
+(« Authorize … »). Une application créée depuis un compte personnel expose
+donc ce compte à chaque connexion, et dépend de lui pour sa gestion. La cible
+est une application **de l'organisation**, créée directement par
+*New Org OAuth App* ; une application personnelle ne se transfère pas, elle
+se remplace.
+
+1. Créer l'application de l'organisation : étapes 1 à 3 ci-dessus, mêmes
+   nom, page d'accueil et adresse de retour. Elle reçoit son propre
+   *Client ID* et son propre *Client secret*.
+2. Remplacer les deux valeurs dans KeePass, dans les **mêmes entrées**
+   (`APP/gate-github-id`, `APP/gate-github-secret`) : ni le `.env`, ni
+   l'inventaire, ni OpenTofu ne changent. Avec l'outil `kp-put` du poste
+   (valeur lue sans écho, jamais affichée) :
+
+   ```bash
+   read -rs v && printf '%s' "$v" | kp-put JOLLYPIXEL/DEV/VPS/APP/gate-github-id; unset v
+   read -rs v && printf '%s' "$v" | kp-put JOLLYPIXEL/DEV/VPS/APP/gate-github-secret; unset v
+   ```
+
+   Sinon, par KeePassXC (enregistrer, puis fermer la base).
+3. Vérifier sur le poste que les nouvelles valeurs sont lues (longueurs
+   seulement) : `scripts/ansible-spoke` relit le `.env` à chaque passage.
+4. `scripts/ansible-spoke site --check --diff --tags runner` : une seule
+   modification attendue, le fichier d'environnement du portail (masquée,
+   `no_log`). Puis le même passage sans `--check` : le portail redémarre,
+   le studio n'est pas touché.
+5. Vérifier :
+   - la redirection de `/_gate/github/start` (étape 7 ci-dessus) porte le
+     nouveau `client_id` ;
+   - dans une fenêtre privée, l'écran d'autorisation affiche
+     l'organisation (« by JollyPixel », « Authorize JollyPixel ») ;
+   - la connexion aboutit au studio.
+6. Supprimer l'ancienne application (son propriétaire, sur la page de
+   l'application : *Delete application*). Son secret est révoqué du même
+   coup.
+
+Les comptes déjà liés à GitHub le restent : le portail les reconnaît par
+l'identifiant numérique du compte GitHub, le même quelle que soit
+l'application. Chacun autorise simplement la nouvelle application à sa
+prochaine connexion par GitHub. Une connexion commencée avec l'ancienne
+application juste avant le redémarrage du portail échoue au retour de
+GitHub : il suffit de recommencer depuis la page de connexion.
+
+Le portail demande les portées `read:user` et `user:email` : le profil
+public et les adresses de courriel, dont il ne garde que celles que GitHub
+dit vérifiées (pour les invitations liées à une adresse). Il n'obtient aucun
+accès aux dépôts ni à l'organisation. La politique d'accès des applications
+tierces de l'organisation ne concerne que ses propres ressources : elle ne
+bloque pas la connexion au studio.
 
 ## Variables du rôle
 
