@@ -231,6 +231,53 @@ départ d'un membre et se gère par les propriétaires de l'organisation.
    renvoie vers `github.com/login/oauth/authorize` avec la bonne adresse de
    retour.
 
+#### Passer à l'application de l'organisation
+
+L'écran d'autorisation de GitHub affiche le propriétaire de l'application
+(« *JollyPixel Studio* by … ») et le nom de son compte sur le bouton
+(« Authorize … »). Une application créée depuis un compte personnel expose
+donc ce compte à chaque connexion, et dépend de lui pour sa gestion. La cible
+est une application **de l'organisation**, créée directement par
+*New Org OAuth App* ; une application personnelle ne se transfère pas, elle
+se remplace.
+
+1. Créer l'application de l'organisation : étapes 1 à 3 ci-dessus, mêmes
+   nom, page d'accueil et adresse de retour. Elle reçoit son propre
+   *Client ID* et son propre *Client secret*.
+2. Remplacer les deux valeurs dans KeePass, dans les **mêmes entrées**
+   (`APP/gate-github-id`, `APP/gate-github-secret`) : ni le `.env`, ni
+   l'inventaire, ni OpenTofu ne changent. Avec l'outil `kp-put` du poste
+   (valeur lue sans écho, jamais affichée) :
+
+   ```bash
+   read -rs v && printf '%s' "$v" | kp-put JOLLYPIXEL/DEV/VPS/APP/gate-github-id; unset v
+   read -rs v && printf '%s' "$v" | kp-put JOLLYPIXEL/DEV/VPS/APP/gate-github-secret; unset v
+   ```
+
+   Sinon, par KeePassXC (enregistrer, puis fermer la base).
+3. Vérifier sur le poste que les nouvelles valeurs sont lues (longueurs
+   seulement) : `scripts/ansible-spoke` relit le `.env` à chaque passage.
+4. `scripts/ansible-spoke site --check --diff --tags runner` : une seule
+   modification attendue, le fichier d'environnement du portail (masquée,
+   `no_log`). Puis le même passage sans `--check` : le portail redémarre,
+   le studio n'est pas touché.
+5. Vérifier :
+   - la redirection de `/_gate/github/start` (étape 7 ci-dessus) porte le
+     nouveau `client_id` ;
+   - dans une fenêtre privée, l'écran d'autorisation affiche
+     l'organisation (« by JollyPixel », « Authorize JollyPixel ») ;
+   - la connexion aboutit au studio.
+6. Supprimer l'ancienne application (son propriétaire, sur la page de
+   l'application : *Delete application*). Son secret est révoqué du même
+   coup.
+
+Les comptes déjà liés à GitHub le restent : le portail les reconnaît par
+l'identifiant numérique du compte GitHub, le même quelle que soit
+l'application. Chacun autorise simplement la nouvelle application à sa
+prochaine connexion par GitHub. Une connexion commencée avec l'ancienne
+application juste avant le redémarrage du portail échoue au retour de
+GitHub : il suffit de recommencer depuis la page de connexion.
+
 Le portail demande les portées `read:user` et `user:email` : le profil
 public et les adresses de courriel, dont il ne garde que celles que GitHub
 dit vérifiées (pour les invitations liées à une adresse). Il n'obtient aucun
