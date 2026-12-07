@@ -178,7 +178,9 @@ même variable du poste :
     "secrets": {
       "JOLLY_TRUSTED_SIGN_IN_SECRET": "APP_TRUSTED_SIGN_IN_SECRET",
       "JOLLY_GATE_GOOGLE_CLIENT_ID": "APP_GATE_GOOGLE_ID",
-      "JOLLY_GATE_GOOGLE_CLIENT_SECRET": "APP_GATE_GOOGLE_SECRET"
+      "JOLLY_GATE_GOOGLE_CLIENT_SECRET": "APP_GATE_GOOGLE_SECRET",
+      "JOLLY_GATE_GITHUB_CLIENT_ID": "APP_GATE_GITHUB_ID",
+      "JOLLY_GATE_GITHUB_CLIENT_SECRET": "APP_GATE_GITHUB_SECRET"
     }
   }
 ]
@@ -188,11 +190,53 @@ même variable du poste :
 compte par visiteur et non pour le seul relais. Côté studio,
 `JOLLY_TRUST_PROXY` doit déjà inclure `127.0.0.1` (Caddy et le portail).
 Un fournisseur n'apparaît sur la page de connexion que si ses deux variables
-sont fournies ; ajouter GitHub de la même façon
-(`JOLLY_GATE_GITHUB_CLIENT_ID`, `JOLLY_GATE_GITHUB_CLIENT_SECRET`). Les
-adresses de retour à déclarer chez chaque fournisseur :
+sont fournies. Les adresses de retour à déclarer chez chaque fournisseur :
 `https://<nom DNS du site>/_gate/google/callback` et
 `https://<nom DNS du site>/_gate/github/callback`.
+
+### Connexion par GitHub
+
+Le portail utilise une **OAuth App** GitHub (pas une GitHub App), possédée
+par l'organisation plutôt que par un compte personnel : elle survit au
+départ d'un membre et se gère par les propriétaires de l'organisation.
+
+1. GitHub, organisation : *Settings* > *Developer settings* > *OAuth Apps* >
+   *New Org OAuth App* (droit de propriétaire de l'organisation requis).
+2. Renseigner :
+   - *Application name* : le nom affiché à l'utilisateur sur l'écran
+     d'autorisation de GitHub ;
+   - *Homepage URL* : `https://<nom DNS du site>` ;
+   - *Authorization callback URL* :
+     `https://<nom DNS du site>/_gate/github/callback`, exactement ;
+   - *Enable Device Flow* : décoché.
+3. *Register application*, puis, sur la page de l'application :
+   *Generate a new client secret*. GitHub ne l'affiche qu'une fois.
+4. Ranger les deux valeurs dans KeePass, sans les copier ailleurs :
+   `APP/gate-github-id` (*Client ID*) et `APP/gate-github-secret`
+   (*Client secret*), en mot de passe de chaque entrée ([../secrets/keepass.md](../secrets/keepass.md)).
+   `kp add -p` ne convient pas : il lit déjà le mot de passe maître de la
+   base sur son entrée standard. Passer par KeePassXC, enregistrer la base,
+   puis la fermer avant de relancer les scripts.
+5. Ajouter les deux lignes au bloc `kp-env` du `.env`
+   (`APP_GATE_GITHUB_ID`, `APP_GATE_GITHUB_SECRET`, comme dans
+   `.env.example`) seulement une fois les entrées créées : une référence
+   absente interrompt tout le chargement du `.env`.
+6. Ajouter les deux variables aux `secrets` du compagnon `gate` de
+   l'inventaire (exemple ci-dessus), puis `scripts/tofu-spoke plan` et
+   `apply`, et `scripts/ansible-spoke site --diff --tags runner` (`--check`
+   d'abord). Le fichier d'environnement du portail est réécrit et le portail
+   redémarré ; aucun déploiement de code n'est nécessaire.
+7. Vérifier : `https://<nom DNS du site>/_gate/` propose GitHub, et
+   `curl -6 -s -o /dev/null -w '%{redirect_url}\n' 'https://<nom DNS du site>/_gate/github/start?next=%2F'`
+   renvoie vers `github.com/login/oauth/authorize` avec la bonne adresse de
+   retour.
+
+Le portail demande les portées `read:user` et `user:email` : le profil
+public et les adresses de courriel, dont il ne garde que celles que GitHub
+dit vérifiées (pour les invitations liées à une adresse). Il n'obtient aucun
+accès aux dépôts ni à l'organisation. La politique d'accès des applications
+tierces de l'organisation ne concerne que ses propres ressources : elle ne
+bloque pas la connexion au studio.
 
 ## Variables du rôle
 
