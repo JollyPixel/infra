@@ -27,6 +27,8 @@ Tout ce qui concerne l'organisation GitHub JollyPixel est sous le groupe racine
 | `JOLLYPIXEL/DEV/VPS/APP/trusted-sign-in` | libellé | secret de la connexion de confiance, partagé par le studio et le portail de connexion ; 32 caractères au moins, tiré au hasard | `APP_TRUSTED_SIGN_IN_SECRET` |
 | `JOLLYPIXEL/DEV/VPS/APP/gate-google-id` | libellé | identifiant du client OAuth Google du portail de connexion | `APP_GATE_GOOGLE_ID` |
 | `JOLLYPIXEL/DEV/VPS/APP/gate-google-secret` | libellé | secret de ce client ; Google ne le réaffiche pas, le perdre impose d'en créer un autre | `APP_GATE_GOOGLE_SECRET` |
+| `JOLLYPIXEL/DEV/VPS/APP/gate-github-id` | libellé | identifiant client de l'application OAuth GitHub du portail de connexion | `APP_GATE_GITHUB_ID` |
+| `JOLLYPIXEL/DEV/VPS/APP/gate-github-secret` | libellé | secret client de cette application ; GitHub ne le réaffiche pas, le perdre impose d'en générer un autre | `APP_GATE_GITHUB_SECRET` |
 | `JOLLYPIXEL/DEV/VPS/VPN/<pair>` | nom du pair | clé privée WireGuard du pair ; fichier de tunnel en pièce jointe | — |
 | `JOLLYPIXEL/GIT/github` | login GitHub | jeton fine-grained limité au dépôt `infra` | `GITHUB_TOKEN` |
 | `SSH/p384` (hors groupe) | login | phrase de passe de la clé SSH personnelle ; attribut `path` | `SSH_KEY_PASSPHRASE`, `SSH_KEY_PATH` |
